@@ -559,8 +559,6 @@ const WRITERS = {
   'src/pages/api/auth/refresh-user.js': 'does not write the info',
   'src/pages/api/internal/organizations/[id]/status.js': 'does not write the info',
   'src/pages/api/internal/organizations/[id]/users/[userId].js': 'holds the person',
-  'src/pages/api/organization/switch-organization.js': 'does not write the info',
-  'src/pages/api/organization/switch-parent-organization.js': 'does not write the info',
   'src/pages/api/user/profile.js': 'holds the person',
   'src/pages/callback.js': 'only if nothing changed since it read: the first sign-in'
 };

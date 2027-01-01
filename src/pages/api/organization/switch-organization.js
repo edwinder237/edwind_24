@@ -7,6 +7,7 @@ import {
   OrganizationAccessDeniedError,
   ValidationError,
 } from '../../../lib/errors/index.js';
+import { workIn } from '../../../lib/organization/organizationPeople.js';
 import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
 import { signInService } from '../../../lib/auth/signInService.js';
@@ -81,10 +82,9 @@ export default createHandler({
       throw new OrganizationAccessDeniedError('This organization has been deactivated');
     }
 
-    await prisma.user.update({
-      where: { workos_user_id: workosUserId },
-      data: { sub_organizationId: subOrgId }
-    });
+    if (!await workIn(prisma, workosUserId, subOrg.organization.id, subOrgId)) {
+      throw new OrganizationAccessDeniedError('You do not have access to this sub-organization');
+    }
 
     await invalidateClaimsCache(workosUserId);
     await warmClaimsCache(req, signInService());

@@ -1,6 +1,5 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCachedClaims, invalidateClaimsCache, warmClaimsCache } from '../../../lib/auth/claimsCache.js';
-import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
 import { normalizeRole } from '../../../lib/auth/roleNormalization.js';
 import { setCurrentOrganization } from '../../../lib/session/organizationSession.js';
 import {
@@ -8,6 +7,7 @@ import {
   OrganizationAccessDeniedError,
   ValidationError,
 } from '../../../lib/errors/index.js';
+import { workIn } from '../../../lib/organization/organizationPeople.js';
 import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
 import { signInService } from '../../../lib/auth/signInService.js';
@@ -28,7 +28,7 @@ export default createHandler({
       throw new ValidationError('organizationId is required');
     }
 
-    const claims = await withSubOrganizations(await getCachedClaims(req, signInService()));
+    const claims = await getCachedClaims(req, signInService());
 
     if (!claims || !claims.organizations || claims.organizations.length === 0) {
       throw new OrganizationAccessDeniedError('No organization memberships found');
@@ -61,29 +61,11 @@ export default createHandler({
       throw new OrganizationAccessDeniedError('This organization has been deactivated');
     }
 
-    const accessibleSubOrgIds = claimOrg.sub_organizations || [];
-
-    let defaultSubOrg = null;
-    if (accessibleSubOrgIds.length > 0) {
-      defaultSubOrg = await prisma.sub_organizations.findFirst({
-        where: {
-          id: { in: accessibleSubOrgIds },
-          organizationId: organizationId
-        },
-        select: {
-          id: true,
-          title: true
-        },
-        orderBy: { id: 'asc' }
-      });
+    const works = await workIn(prisma, workosUserId, organizationId);
+    if (!works) {
+      throw new OrganizationAccessDeniedError('You do not have access to this organization');
     }
-
-    await prisma.user.update({
-      where: { workos_user_id: workosUserId },
-      data: {
-        sub_organizationId: defaultSubOrg?.id || null
-      }
-    });
+    const subOrganization = works.place === null ? null : await prisma.sub_organizations.findUnique({ where: { id: works.place }, select: { id: true, title: true } });
 
     await setCurrentOrganization(req, res, organizationId, signInService());
     await invalidateClaimsCache(workosUserId);
@@ -98,10 +80,7 @@ export default createHandler({
         role: claimOrg.role,
         normalizedRole: normalizeRole(claimOrg.role)
       },
-      subOrganization: defaultSubOrg ? {
-        id: defaultSubOrg.id,
-        title: defaultSubOrg.title
-      } : null
+      subOrganization
     });
   }
 });

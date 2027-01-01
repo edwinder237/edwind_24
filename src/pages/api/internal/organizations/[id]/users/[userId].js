@@ -11,7 +11,8 @@ import { isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '..
 import { logFailure } from '../../../../../../lib/errors/errorLog.js';
 import { invalidateClaimsCache } from '../../../../../../lib/auth/claimsCache.js';
 import { accountOf, deleteAccount, endMembership } from '../../../../../../lib/users/signInAccount.js';
-import { MEMBERSHIPS, leaveOrganization, whenRemoved } from '../../../../../../lib/organization/organizationPeople.js';
+import { MEMBERSHIPS, PLACED, leaveOrganization, whenRemoved } from '../../../../../../lib/organization/organizationPeople.js';
+import { movedTo } from '../../../../../../lib/organization/personPlace.js';
 import { signInService } from '../../../../../../lib/auth/signInService.js';
 
 // ── PUT — Edit user fields ──
@@ -63,20 +64,21 @@ async function handlePut(req, res) {
     updateData.name = `${first ?? ''} ${last ?? ''}`.trim();
   }
   if (isActive !== undefined) updateData.isActive = isActive;
-  if (sub_organizationId !== undefined) {
-    updateData.sub_organizationId = sub_organizationId || null;
-  }
-
   const changed = await prisma.$transaction(async (tx) => {
     // The person is held first: their info holds more than what this page changes
     await tx.user.updateMany({ where: { id: userId }, data: { id: userId } });
-    const person = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, info: true } });
+    const person = await tx.user.findUnique({ where: { id: userId }, select: { isActive: true, ...PLACED } });
     if (!person) return null; // deleted meanwhile
     // Sent only when the switch was changed. "Off" counts, also for somebody who was off already or is only
     // invited: from then on only the owner console switches them on. An earlier note stays as it is
     const isOff = isActive === false && !isOffByPlatform(person);
     if (isActive === true) Object.assign(updateData, switchedOn(person));
     if (isOff) Object.assign(updateData, switchedOff(person, { byPlatform: true }));
+    const place = sub_organizationId || null;
+    if (sub_organizationId !== undefined && place !== person.sub_organizationId) {
+      const chosen = place === null ? null : await tx.sub_organizations.findUnique({ where: { id: place }, select: { organizationId: true } });
+      Object.assign(updateData, movedTo(person, { place, organizationId: chosen?.organizationId ?? orgId }, updateData.info));
+    }
     return {
       isSwitchedOff: isOff,
       updated: await tx.user.update({

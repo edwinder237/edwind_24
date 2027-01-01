@@ -14,9 +14,10 @@ import { isPlatformAdmin } from '../auth/platformAdmins.js';
 import { lowerRole } from '../auth/policyMap.js';
 import { isAdmin } from '../auth/roleNormalization.js';
 import { isDeleted, isOff } from './organizationState.js';
+import { movedTo, placeIn, withoutOldPlaces } from './personPlace.js';
 
 const ORGANIZATION = { select: { id: true, status: true, deletedAt: true, info: true } };
-export const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_role: true, status: true, organization: ORGANIZATION } };
+export const MEMBERSHIPS = { orderBy: { createdAt: 'asc' }, select: { workos_membership_id: true, workos_role: true, status: true, organization: ORGANIZATION } };
 
 /**
  * The other organizations where somebody can work: their membership there is on. A selected
@@ -91,26 +92,15 @@ export const countPeople = (people) => ({
   whenDeleted: count(people.map(({ whenDeleted }) => whenDeleted))
 });
 
-/**
- * Where somebody works in an organization: in its only sub-organization, or in the first when they
- * manage it. Otherwise none is chosen, because that would show somebody data that nobody gave them.
- */
-async function placeIn(db, person, organizationId) {
-  const places = await db.sub_organizations.findMany({ where: { organizationId }, orderBy: { id: 'asc' }, take: 2, select: { id: true } });
-  const membership = person.organization_memberships.find(({ organization }) => organization.id === organizationId);
-  return places.length === 1 || isAdmin(membership?.workos_role) ? places[0]?.id ?? null : null;
-}
-
 /** Where somebody works who can't in this organization any more */
 async function newPlace(db, person, organizationId) {
   const others = otherOrganizations(person, organizationId).filter((one) => !isDeleted(one));
   const next = others.find((one) => !isOff(one)) ?? others[0];
-  return next ? placeIn(db, person, next.id) : null;
+  return next ? { place: await placeIn(db, person, next.id), organizationId: next.id } : { place: null };
 }
 
-/** Without a sub-organization the app would take them for a newcomer */
-const at = (place, info) => ({ sub_organizationId: place, ...(place === null && { info: { ...info, onboardingComplete: true } }) });
-const PLACED = { info: true, sub_organizationId: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS };
+/** What personPlace.js needs to know of a person */
+export const PLACED = { info: true, sub_organizationId: true, sub_organization: { select: { organizationId: true } }, organization_memberships: MEMBERSHIPS };
 
 /**
  * Ends one person's membership in an organization, with their role and rights there. The rest of
@@ -135,7 +125,8 @@ export async function leaveOrganization(db, userId, organizationId, { onlyIfElse
     if (!person) return true;
     const info = withEnded(person.info, [...endedIds, ...recorded.map((one) => one.workos_membership_id)], now);
     const worksThere = person.sub_organization?.organizationId === organizationId;
-    const data = worksThere ? { info, ...at(await newPlace(tx, person, organizationId), info) } : { info };
+    const leaver = { ...person, organization_memberships: person.organization_memberships.filter(({ organization }) => organization.id !== organizationId) };
+    const data = worksThere ? movedTo(leaver, await newPlace(tx, leaver, organizationId), info) : { info: withoutOldPlaces(leaver, info) };
     await tx.user.update({ where: { id: userId }, data, select: { id: true } });
     return true;
   });
@@ -163,6 +154,26 @@ const hasNoPlace = (person, place, organizationId) => {
   const placedAt = person.sub_organization?.organizationId;
   return !place || (place === person.sub_organizationId && placedAt !== organizationId && isMembershipOff(person, placedAt));
 };
+
+/**
+ * Somebody goes to work in one of their organizations, where the caller has checked that they may: in this
+ * sub-organization of it, or else where they worked there before (personPlace.js).
+ * @param {string} accountId - Their account at the sign-in service
+ * @param {number} [subOrganizationId]
+ * @returns {Promise<{place: number|null}|null>} Null when their membership there is off, also since a moment ago
+ */
+export async function workIn(db, accountId, organizationId, subOrganizationId) {
+  const where = { workos_user_id: accountId };
+  return db.$transaction(async (tx) => {
+    await tx.user.updateMany({ where, data: where });
+    const person = await tx.user.findUnique({ where, select: PLACED });
+    if (!person || isMembershipOff(person, organizationId)) return null;
+    const isThere = person.sub_organization?.organizationId === organizationId;
+    const place = subOrganizationId ?? (isThere ? person.sub_organizationId : await placeIn(tx, person, organizationId));
+    await tx.user.update({ where, data: movedTo(person, { place, organizationId }), select: { id: true } });
+    return { place };
+  });
+}
 
 /** Who changes a person's app role or invites them holds the person: these take turns. Their record doesn't change by it */
 export const holdPerson = (tx, id) => tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${id} FOR UPDATE`;
@@ -208,9 +219,9 @@ export async function changePerson(db, userId, organizationId, { isOn, confirmed
     // Also when it is only the account that comes on: it can have gone off a moment ago
     if (isOn || (data.isActive && !person.isActive)) {
       const { sub_organizationId: place } = { ...person, ...data };
-      if (hasNoPlace(person, place, organizationId)) moved = at(await placeIn(tx, person, organizationId), data.info ?? person.info);
+      if (hasNoPlace(person, place, organizationId)) moved = movedTo(person, { place: await placeIn(tx, person, organizationId), organizationId }, data.info);
     } else if (isOn === false && person.sub_organization?.organizationId === organizationId && otherOrganizations(person, organizationId).some((one) => !isOff(one))) {
-      moved = at(await newPlace(tx, person, organizationId), data.info ?? person.info);
+      moved = movedTo({ ...person, ...data }, await newPlace(tx, person, organizationId), data.info ?? person.info);
     }
     const written = { ...data, ...moved };
     const user = await tx.user.update({ where: { id: userId }, data: written, include });
