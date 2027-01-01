@@ -323,13 +323,16 @@ export const useCourseChecklist = (courseId) => {
 };
 const NO_ITEMS = [];
 
+/** Answers true when saved; false keeps the form open, so nothing typed is lost. As does updateChecklistItem */
 export const createChecklistItem = (itemData) => async (dispatch) => {
   try {
     const item = await dispatch(sendChecklist('createChecklistItem', itemData.courseId, itemData));
     dispatch(showChecklist(itemData.courseId, (items) => { items.push(item); }));
     dispatch(saved('Checklist item created successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to create checklist item')));
+    return false;
   }
 };
 
@@ -343,8 +346,10 @@ export const updateChecklistItem = (itemData) => async (dispatch, getState) => {
       if (index !== -1) items[index] = item;
     }));
     dispatch(saved('Checklist item updated successfully'));
+    return true;
   } catch (error) {
     dispatch(refused(errorMessage(error, 'Failed to update checklist item')));
+    return false;
   }
 };
 
