@@ -29,12 +29,21 @@ import { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { isResourceLimitError } from 'components/subscription';
-import { useResourceLimitDialog } from 'contexts/ResourceLimitContext';
+import {
+  useGetParticipantRolesQuery,
+  useCreateParticipantRoleMutation,
+  useUpdateParticipantRoleMutation,
+  useDeleteParticipantRoleMutation
+} from 'store/api/configurationApi';
+import { refusalOf, useWaitingSinceOpen } from 'store/api/organizationApi';
 
 // assets
 import { PlusOutlined } from '@ant-design/icons';
 
 // ==============================|| PARTICIPANT ROLES TAB ||============================== //
+
+// A refusal shows the route's own words; with no answer at all, the network sentence, as before
+const saidWhy = (error, general, network) => (typeof error?.status === 'number' ? refusalOf(error, general) : network);
 
 function ParticipantRolesTab() {
   const dispatch = useDispatch();
@@ -46,65 +55,33 @@ function ParticipantRolesTab() {
   });
   const [formErrors, setFormErrors] = useState({});
   const [errorMessage, setErrorMessage] = useState('');
-  const [roles, setRoles] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState({ open: false, role: null });
-  const { showLimitDialog } = useResourceLimitDialog();
 
-  // Optimistic updates cache
-  const [optimisticRoles, setOptimisticRoles] = useState([]);
+  // The roles, asked each time the tab opens and after each saved change. The loader shows until this
+  // visit's answer is there, as before; after a saved change the list is replaced when its new answer comes.
+  const rolesAnswer = useGetParticipantRolesQuery(undefined, { refetchOnMountOrArgChange: true });
+  const roles = rolesAnswer.data;
+  const loading = useWaitingSinceOpen(rolesAnswer);
+  const [createParticipantRole] = useCreateParticipantRoleMutation();
+  const [updateParticipantRole] = useUpdateParticipantRoleMutation();
+  const [deleteParticipantRole] = useDeleteParticipantRoleMutation();
 
-  // Load roles on component mount
   useEffect(() => {
-    fetchRoles();
-  }, []);
-
-  // Update optimistic cache when roles change
-  useEffect(() => {
-    setOptimisticRoles(roles);
-  }, [roles]);
-
-  const fetchRoles = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    try {
-      const response = await fetch('/api/participant-roles', {
-        headers: { 'Cache-Control': 'no-cache' }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setRoles(data);
-        setErrorMessage('');
-      } else {
-        const errorData = await response.json();
-        const message = errorData.error || 'Failed to load participant roles';
-        setErrorMessage(message);
-        dispatch(
-          openSnackbar({
-            open: true,
-            message,
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
-    } catch (error) {
-      console.error('Failed to fetch participant roles:', error);
-      const message = 'Network error. Please check your connection.';
-      setErrorMessage(message);
-      dispatch(
-        openSnackbar({
-          open: true,
-          message,
-          variant: 'alert',
-          alert: { color: 'error' }
-        })
-      );
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, [dispatch]);
+    if (!rolesAnswer.error) return;
+    console.error('Failed to fetch participant roles:', rolesAnswer.error);
+    const message = saidWhy(rolesAnswer.error, 'Failed to load participant roles', 'Network error. Please check your connection.');
+    setErrorMessage(message);
+    dispatch(
+      openSnackbar({
+        open: true,
+        message,
+        variant: 'alert',
+        alert: { color: 'error' }
+      })
+    );
+  }, [rolesAnswer.error, dispatch]);
 
   const handleAdd = useCallback(() => {
     setEditingRole(null);
@@ -133,45 +110,21 @@ function ParticipantRolesTab() {
     if (confirmed && deleteConfirm.role) {
       const roleToDelete = deleteConfirm.role;
 
-      // Optimistic update - remove from UI immediately
-      setOptimisticRoles(prev => prev.filter(r => r.id !== roleToDelete.id));
-
       try {
-        const response = await fetch(`/api/participant-roles/${roleToDelete.id}`, {
-          method: 'DELETE',
-        });
-
-        if (response.ok) {
-          setRoles(prev => prev.filter(r => r.id !== roleToDelete.id));
-          setErrorMessage('');
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Role "${roleToDelete.title}" deleted successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          // Revert optimistic update on error
-          setOptimisticRoles(roles);
-          const errorData = await response.json();
-          const message = errorData.error || 'Failed to delete role';
-          setErrorMessage(message);
-          dispatch(
-            openSnackbar({
-              open: true,
-              message,
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-        }
+        // The roles, and the projects' participants where open, are asked again after it
+        await deleteParticipantRole(roleToDelete.id).unwrap();
+        setErrorMessage('');
+        dispatch(
+          openSnackbar({
+            open: true,
+            message: `Role "${roleToDelete.title}" deleted successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
       } catch (error) {
-        // Revert optimistic update on error
-        setOptimisticRoles(roles);
         console.error('Failed to delete role:', error);
-        const message = 'Network error. Please try again.';
+        const message = saidWhy(error, 'Failed to delete role', 'Network error. Please try again.');
         setErrorMessage(message);
         dispatch(
           openSnackbar({
@@ -185,7 +138,7 @@ function ParticipantRolesTab() {
     }
 
     setDeleteConfirm({ open: false, role: null });
-  }, [deleteConfirm.role, roles, dispatch]);
+  }, [deleteConfirm.role, deleteParticipantRole, dispatch]);
 
   const validateForm = useCallback(() => {
     const errors = {};
@@ -213,70 +166,42 @@ function ParticipantRolesTab() {
     setErrorMessage('');
 
     try {
-      const url = editingRole ? `/api/participant-roles/${editingRole.id}` : '/api/participant-roles';
-      const method = editingRole ? 'PUT' : 'POST';
+      const body = {
+        title: formData.title.trim(),
+        description: formData.description?.trim() || null
+      };
 
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: formData.title.trim(),
-          description: formData.description?.trim() || null
-        }),
-      });
-
-      if (response.ok) {
-        const savedRole = await response.json();
-
-        // Optimistic update
-        if (editingRole) {
-          setOptimisticRoles(prev => prev.map(r => r.id === editingRole.id ? savedRole : r));
-          setRoles(prev => prev.map(r => r.id === editingRole.id ? savedRole : r));
-        } else {
-          setOptimisticRoles(prev => [...prev, savedRole]);
-          setRoles(prev => [...prev, savedRole]);
-        }
-
-        setOpen(false);
-        setFormData({ title: '', description: '' });
-        setFormErrors({});
-        setEditingRole(null);
-
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: editingRole
-              ? `Role "${formData.title}" updated successfully`
-              : `Role "${formData.title}" created successfully`,
-            variant: 'alert',
-            alert: { color: 'success' }
-          })
-        );
+      // The roles, and the projects' participants where open, are asked again after it
+      if (editingRole) {
+        await updateParticipantRole({ id: editingRole.id, body }).unwrap();
       } else {
-        const errorData = await response.json();
-
-        // Check if this is a resource limit error — show global dialog
-        const limitErr = isResourceLimitError(response.status, errorData);
-        if (limitErr) {
-          setOpen(false);
-          showLimitDialog(limitErr);
-          return;
-        }
-
-        const message = errorData.error || 'Failed to save role';
-        setErrorMessage(message);
-        dispatch(
-          openSnackbar({
-            open: true,
-            message,
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
+        await createParticipantRole(body).unwrap();
       }
+
+      setOpen(false);
+      setFormData({ title: '', description: '' });
+      setFormErrors({});
+      setEditingRole(null);
+
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: editingRole
+            ? `Role "${formData.title}" updated successfully`
+            : `Role "${formData.title}" created successfully`,
+          variant: 'alert',
+          alert: { color: 'success' }
+        })
+      );
     } catch (error) {
+      // A plan limit: the cache has already opened the plan dialog
+      if (isResourceLimitError(error?.status, error?.data)) {
+        setOpen(false);
+        return;
+      }
+
       console.error('Failed to save role:', error);
-      const message = 'Network error. Please check your connection.';
+      const message = saidWhy(error, 'Failed to save role', 'Network error. Please check your connection.');
       setErrorMessage(message);
       dispatch(
         openSnackbar({
@@ -289,7 +214,7 @@ function ParticipantRolesTab() {
     } finally {
       setSubmitting(false);
     }
-  }, [formData, editingRole, validateForm, dispatch]);
+  }, [formData, editingRole, validateForm, createParticipantRole, updateParticipantRole, dispatch]);
 
   const handleClose = useCallback(() => {
     if (submitting) return;

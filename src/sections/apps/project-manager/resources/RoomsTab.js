@@ -10,6 +10,14 @@ import DataTable, { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
 import DeleteCard from 'components/cards/DeleteCard';
 import { openSnackbar } from 'store/reducers/snackbar';
+import {
+  useGetRoomsQuery,
+  useGetRoomTrainingRecipientsQuery,
+  useCreateRoomMutation,
+  useUpdateRoomMutation,
+  useDeleteRoomMutation
+} from 'store/api/configurationApi';
+import { refusalOf, useWaitingSinceOpen } from 'store/api/organizationApi';
 
 // assets
 import { EditOutlined, DeleteOutlined, InfoCircleOutlined } from '@ant-design/icons';
@@ -532,68 +540,43 @@ const EditableNotesCell = ({ value, row, onSave }) => {
 
 // ==============================|| ROOMS TAB ||============================== //
 
+// A refusal shows the route's own words; with no answer at all, the tab's sentence for that, as before
+const saidWhy = (error, general, network) => (typeof error?.status === 'number' ? refusalOf(error, general) : network);
+
 function RoomsTab() {
   const theme = useTheme();
   const dispatch = useDispatch();
 
-  // Rooms data state
-  const [rooms, setRooms] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // The rooms, asked each time the tab opens and after each saved change. The loader shows until this
+  // visit's answer is there, as before; after a saved change the list is replaced when its new answer comes.
+  const roomsAnswer = useGetRoomsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const rooms = useMemo(() => roomsAnswer.data ?? [], [roomsAnswer.data]);
+  const loading = useWaitingSinceOpen(roomsAnswer);
+  const [createRoom] = useCreateRoomMutation();
+  const [updateRoom] = useUpdateRoomMutation();
+  const [deleteRoom] = useDeleteRoomMutation();
 
-  // Training recipients state
-  const [trainingRecipients, setTrainingRecipients] = useState([]);
+  // The training recipients a new room can belong to, asked each time the tab opens.
+  // Without them the list is empty, as before: nothing is shown about it.
+  const recipientsAnswer = useGetRoomTrainingRecipientsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const trainingRecipients = useMemo(() => recipientsAnswer.data ?? [], [recipientsAnswer.data]);
 
-  // Fetch training recipients
-  const fetchTrainingRecipients = useCallback(async () => {
-    try {
-      const response = await fetch('/api/training-recipients/fetchAll');
-      if (response.ok) {
-        const data = await response.json();
-        setTrainingRecipients(data);
-      }
-    } catch (error) {
-      console.error('Error fetching training recipients:', error);
-    }
-  }, []);
-
-  // Fetch rooms from API
-  const fetchRooms = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/rooms');
-      if (response.ok) {
-        const data = await response.json();
-        setRooms(data);
-      } else {
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Failed to load rooms',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
-    } catch (error) {
-      console.error('Error fetching rooms:', error);
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: 'Failed to load rooms',
-          variant: 'alert',
-          alert: { color: 'error' }
-        })
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [dispatch]);
-
-  // Load data on mount
   useEffect(() => {
-    fetchRooms();
-    fetchTrainingRecipients();
-  }, [fetchRooms, fetchTrainingRecipients]);
+    if (recipientsAnswer.error) console.error('Error fetching training recipients:', recipientsAnswer.error);
+  }, [recipientsAnswer.error]);
+
+  useEffect(() => {
+    if (!roomsAnswer.error) return;
+    console.error('Error fetching rooms:', roomsAnswer.error);
+    dispatch(
+      openSnackbar({
+        open: true,
+        message: refusalOf(roomsAnswer.error, 'Failed to load rooms'),
+        variant: 'alert',
+        alert: { color: 'error' }
+      })
+    );
+  }, [roomsAnswer.error, dispatch]);
 
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -629,40 +612,20 @@ function RoomsTab() {
     if (!room) return;
 
     try {
-      const response = await fetch(`/api/rooms/${roomId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...room, notes: newNote })
-      });
-
-      if (response.ok) {
-        setRooms((prevRooms) =>
-          prevRooms.map((r) =>
-            r.id === roomId ? { ...r, notes: newNote } : r
-          )
-        );
-      } else {
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Failed to update note',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
+      // The rooms, and the projects' agendas and settings where open, are asked again after it
+      await updateRoom({ id: roomId, body: { ...room, notes: newNote } }).unwrap();
     } catch (error) {
       console.error('Error updating note:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to update note',
+          message: refusalOf(error, 'Failed to update note'),
           variant: 'alert',
           alert: { color: 'error' }
         })
       );
     }
-  }, [rooms, dispatch]);
+  }, [rooms, updateRoom, dispatch]);
 
   // Filter the data based on selected filters
   const filteredRooms = useMemo(() => {
@@ -823,78 +786,36 @@ function RoomsTab() {
     }
 
     try {
+      // The rooms, and the projects' agendas and settings where open, are asked again after it
       if (editingRoom) {
-        const response = await fetch(`/api/rooms/${editingRoom.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(editFormData)
-        });
-
-        if (response.ok) {
-          const updated = await response.json();
-          setRooms(prevRooms =>
-            prevRooms.map(room =>
-              room.id === editingRoom.id ? updated : room
-            )
-          );
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Room "${editFormData.name}" updated successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          const errorData = await response.json();
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: errorData.error || 'Failed to update room',
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-          return;
-        }
+        await updateRoom({ id: editingRoom.id, body: editFormData }).unwrap();
+        dispatch(
+          openSnackbar({
+            open: true,
+            message: `Room "${editFormData.name}" updated successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
       } else {
-        const response = await fetch('/api/rooms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(editFormData)
-        });
-
-        if (response.ok) {
-          const newRoom = await response.json();
-          setRooms(prevRooms => [...prevRooms, newRoom]);
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Room "${editFormData.name}" created successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          const errorData = await response.json();
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: errorData.error || 'Failed to create room',
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-          return;
-        }
+        await createRoom(editFormData).unwrap();
+        dispatch(
+          openSnackbar({
+            open: true,
+            message: `Room "${editFormData.name}" created successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
       }
       handleCloseEditDialog();
     } catch (error) {
+      // The window stays open with what was typed
       console.error('Error saving room:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to save room',
+          message: saidWhy(error, editingRoom ? 'Failed to update room' : 'Failed to create room', 'Failed to save room'),
           variant: 'alert',
           alert: { color: 'error' }
         })
@@ -919,37 +840,22 @@ function RoomsTab() {
     if (!roomToDelete) return;
 
     try {
-      const response = await fetch(`/api/rooms/${roomToDelete.id}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        setRooms(prevRooms => prevRooms.filter(r => r.id !== roomToDelete.id));
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: `Room "${roomToDelete.name}" deleted successfully`,
-            variant: 'alert',
-            alert: { color: 'success' }
-          })
-        );
-      } else {
-        const errorData = await response.json();
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: errorData.error || 'Failed to delete room',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
+      // The rooms, and the projects' agendas and settings where open, are asked again after it
+      await deleteRoom(roomToDelete.id).unwrap();
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: `Room "${roomToDelete.name}" deleted successfully`,
+          variant: 'alert',
+          alert: { color: 'success' }
+        })
+      );
     } catch (error) {
       console.error('Error deleting room:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to delete room',
+          message: refusalOf(error, 'Failed to delete room'),
           variant: 'alert',
           alert: { color: 'error' }
         })

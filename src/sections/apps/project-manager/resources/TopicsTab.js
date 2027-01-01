@@ -22,6 +22,8 @@ import { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
 import AlertTopicDelete from 'sections/apps/project-manager/resources/AlertTopicDelete';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { useGetTopicsQuery, useCreateTopicMutation, useUpdateTopicMutation, useDeleteTopicMutation } from 'store/api/configurationApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // assets
 import { PlusOutlined } from '@ant-design/icons';
@@ -39,8 +41,14 @@ function TopicsTab() {
     icon: ''
   });
   const [errorMessage, setErrorMessage] = useState('');
-  const [topics, setTopics] = useState([]);
-  const [loading, setLoading] = useState(true);
+
+  // The topics, asked each time the tab opens and after each saved change, with the loader each time, as before
+  const topicsAnswer = useGetTopicsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const topics = topicsAnswer.data;
+  const loading = topicsAnswer.isFetching || topicsAnswer.isUninitialized;
+  const [createTopic] = useCreateTopicMutation();
+  const [updateTopic] = useUpdateTopicMutation();
+  const [deleteTopic] = useDeleteTopicMutation();
 
   // Delete alert state
   const [deleteAlert, setDeleteAlert] = useState({
@@ -50,44 +58,20 @@ function TopicsTab() {
     topicId: null
   });
 
-  // Load topics on component mount
   useEffect(() => {
-    fetchTopics();
-  }, []);
-
-  const fetchTopics = async () => {
-    setLoading(true);
-    try {
-      const response = await fetch('/api/topics');
-      if (response.ok) {
-        const data = await response.json();
-        setTopics(data);
-      } else {
-        setErrorMessage('Failed to load topics');
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Failed to load topics',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
-    } catch (error) {
-      console.error('Failed to fetch topics:', error);
-      setErrorMessage('Failed to load topics');
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: 'Failed to load topics',
-          variant: 'alert',
-          alert: { color: 'error' }
-        })
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+    if (!topicsAnswer.error) return;
+    console.error('Failed to fetch topics:', topicsAnswer.error);
+    const message = refusalOf(topicsAnswer.error, 'Failed to load topics');
+    setErrorMessage(message);
+    dispatch(
+      openSnackbar({
+        open: true,
+        message,
+        variant: 'alert',
+        alert: { color: 'error' }
+      })
+    );
+  }, [topicsAnswer.error, dispatch]);
 
   const handleAdd = () => {
     setEditingTopic(null);
@@ -120,40 +104,25 @@ function TopicsTab() {
   const handleDeleteConfirm = async (confirmed) => {
     if (confirmed && deleteAlert.topicId) {
       try {
-        const response = await fetch(`/api/topics/${deleteAlert.topicId}`, {
-          method: 'DELETE',
-        });
-
-        if (response.ok) {
-          fetchTopics();
-          setErrorMessage('');
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Topic "${deleteAlert.title}" deleted successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          const errorData = await response.json();
-          setErrorMessage(errorData.error || 'Failed to delete topic');
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: errorData.error || 'Failed to delete topic',
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-        }
-      } catch (error) {
-        console.error('Failed to delete topic:', error);
-        setErrorMessage('Failed to delete topic');
+        // The topics, and the projects' settings where open, are asked again after it
+        await deleteTopic(deleteAlert.topicId).unwrap();
+        setErrorMessage('');
         dispatch(
           openSnackbar({
             open: true,
-            message: 'Failed to delete topic',
+            message: `Topic "${deleteAlert.title}" deleted successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
+      } catch (error) {
+        console.error('Failed to delete topic:', error);
+        const message = refusalOf(error, 'Failed to delete topic');
+        setErrorMessage(message);
+        dispatch(
+          openSnackbar({
+            open: true,
+            message,
             variant: 'alert',
             alert: { color: 'error' }
           })
@@ -177,50 +146,37 @@ function TopicsTab() {
 
     try {
       setErrorMessage('');
-      const url = editingTopic ? `/api/topics/${editingTopic.id}` : '/api/topics';
-      const method = editingTopic ? 'PUT' : 'POST';
 
-      const response = await fetch(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (response.ok) {
-        setOpen(false);
-        setFormData({ title: '', description: '', color: '', icon: '' });
-        setEditingTopic(null);
-        fetchTopics();
-
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: editingTopic
-              ? `Topic "${formData.title}" updated successfully`
-              : `Topic "${formData.title}" created successfully`,
-            variant: 'alert',
-            alert: { color: 'success' }
-          })
-        );
+      // The topics, and the projects' settings where open, are asked again after it
+      if (editingTopic) {
+        await updateTopic({ id: editingTopic.id, body: formData }).unwrap();
       } else {
-        const errorData = await response.json();
-        setErrorMessage(errorData.error || 'Failed to save topic');
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: errorData.error || 'Failed to save topic',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
+        await createTopic(formData).unwrap();
       }
-    } catch (error) {
-      console.error('Failed to save topic:', error);
-      setErrorMessage('Failed to save topic');
+
+      setOpen(false);
+      setFormData({ title: '', description: '', color: '', icon: '' });
+      setEditingTopic(null);
+
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to save topic',
+          message: editingTopic
+            ? `Topic "${formData.title}" updated successfully`
+            : `Topic "${formData.title}" created successfully`,
+          variant: 'alert',
+          alert: { color: 'success' }
+        })
+      );
+    } catch (error) {
+      // The window stays open with what was typed
+      console.error('Failed to save topic:', error);
+      const message = refusalOf(error, 'Failed to save topic');
+      setErrorMessage(message);
+      dispatch(
+        openSnackbar({
+          open: true,
+          message,
           variant: 'alert',
           alert: { color: 'error' }
         })

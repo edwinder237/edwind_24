@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch } from 'react-redux';
 
 // material-ui
@@ -23,18 +23,33 @@ import DataTable, { DataTableSkeleton } from 'components/DataTable';
 import MainCard from 'components/MainCard';
 import DeleteCard from 'components/cards/DeleteCard';
 import { openSnackbar } from 'store/reducers/snackbar';
+import {
+  useGetOrganizationToolsQuery,
+  useCreateOrganizationToolMutation,
+  useUpdateOrganizationToolMutation,
+  useDeleteOrganizationToolMutation
+} from 'store/api/configurationApi';
+import { refusalOf, useWaitingSinceOpen } from 'store/api/organizationApi';
 
 // assets
 import { EditOutlined, DeleteOutlined, LinkOutlined } from '@ant-design/icons';
 
 // ==============================|| TOOL TEMPLATES TAB ||============================== //
 
+// A refusal shows the route's own words; with no answer at all, the tab's sentence for that, as before
+const saidWhy = (error, general, network) => (typeof error?.status === 'number' ? refusalOf(error, general) : network);
+
 function ToolTemplatesTab() {
   const dispatch = useDispatch();
 
-  // Tools data state
-  const [tools, setTools] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // The tool templates, asked each time the tab opens and after each saved change. The loader shows until
+  // this visit's answer is there, as before; after a saved change the list is replaced when its new answer comes.
+  const toolsAnswer = useGetOrganizationToolsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const tools = useMemo(() => toolsAnswer.data ?? [], [toolsAnswer.data]);
+  const loading = useWaitingSinceOpen(toolsAnswer);
+  const [createOrganizationTool] = useCreateOrganizationToolMutation();
+  const [updateOrganizationTool] = useUpdateOrganizationToolMutation();
+  const [deleteOrganizationTool] = useDeleteOrganizationToolMutation();
 
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -50,43 +65,18 @@ function ToolTemplatesTab() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [toolToDelete, setToolToDelete] = useState(null);
 
-  // Fetch tools from API
-  const fetchTools = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await fetch('/api/organization-tools');
-      if (response.ok) {
-        const data = await response.json();
-        setTools(data);
-      } else {
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: 'Failed to load tool templates',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
-    } catch (error) {
-      console.error('Error fetching tool templates:', error);
-      dispatch(
-        openSnackbar({
-          open: true,
-          message: 'Failed to load tool templates',
-          variant: 'alert',
-          alert: { color: 'error' }
-        })
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [dispatch]);
-
-  // Load data on mount
   useEffect(() => {
-    fetchTools();
-  }, [fetchTools]);
+    if (!toolsAnswer.error) return;
+    console.error('Error fetching tool templates:', toolsAnswer.error);
+    dispatch(
+      openSnackbar({
+        open: true,
+        message: refusalOf(toolsAnswer.error, 'Failed to load tool templates'),
+        variant: 'alert',
+        alert: { color: 'error' }
+      })
+    );
+  }, [toolsAnswer.error, dispatch]);
 
   const columns = useMemo(
     () => [
@@ -202,76 +192,38 @@ function ToolTemplatesTab() {
     if (!editFormData.name.trim()) return;
 
     try {
+      // The tools, and the projects' participants where open, are asked again after it
       if (editingTool) {
         // Update existing tool
-        const response = await fetch(`/api/organization-tools/${editingTool.id}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(editFormData)
-        });
-
-        if (response.ok) {
-          const updated = await response.json();
-          setTools((prevTools) => prevTools.map((t) => (t.id === editingTool.id ? updated : t)));
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Tool "${editFormData.name}" updated successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          const errorData = await response.json();
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: errorData.error || 'Failed to update tool',
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-          return;
-        }
+        await updateOrganizationTool({ id: editingTool.id, body: editFormData }).unwrap();
+        dispatch(
+          openSnackbar({
+            open: true,
+            message: `Tool "${editFormData.name}" updated successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
       } else {
         // Create new tool
-        const response = await fetch('/api/organization-tools', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(editFormData)
-        });
-
-        if (response.ok) {
-          const newTool = await response.json();
-          setTools((prevTools) => [...prevTools, newTool]);
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: `Tool "${editFormData.name}" created successfully`,
-              variant: 'alert',
-              alert: { color: 'success' }
-            })
-          );
-        } else {
-          const errorData = await response.json();
-          dispatch(
-            openSnackbar({
-              open: true,
-              message: errorData.error || 'Failed to create tool',
-              variant: 'alert',
-              alert: { color: 'error' }
-            })
-          );
-          return;
-        }
+        await createOrganizationTool(editFormData).unwrap();
+        dispatch(
+          openSnackbar({
+            open: true,
+            message: `Tool "${editFormData.name}" created successfully`,
+            variant: 'alert',
+            alert: { color: 'success' }
+          })
+        );
       }
       handleCloseEditDialog();
     } catch (error) {
+      // The window stays open with what was typed
       console.error('Error saving tool:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to save tool',
+          message: saidWhy(error, editingTool ? 'Failed to update tool' : 'Failed to create tool', 'Failed to save tool'),
           variant: 'alert',
           alert: { color: 'error' }
         })
@@ -296,37 +248,22 @@ function ToolTemplatesTab() {
     if (!toolToDelete) return;
 
     try {
-      const response = await fetch(`/api/organization-tools/${toolToDelete.id}`, {
-        method: 'DELETE'
-      });
-
-      if (response.ok) {
-        setTools((prevTools) => prevTools.filter((t) => t.id !== toolToDelete.id));
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: `Tool "${toolToDelete.name}" deleted successfully`,
-            variant: 'alert',
-            alert: { color: 'success' }
-          })
-        );
-      } else {
-        const errorData = await response.json();
-        dispatch(
-          openSnackbar({
-            open: true,
-            message: errorData.error || 'Failed to delete tool',
-            variant: 'alert',
-            alert: { color: 'error' }
-          })
-        );
-      }
+      // The tools, and the projects' participants where open, are asked again after it
+      await deleteOrganizationTool(toolToDelete.id).unwrap();
+      dispatch(
+        openSnackbar({
+          open: true,
+          message: `Tool "${toolToDelete.name}" deleted successfully`,
+          variant: 'alert',
+          alert: { color: 'success' }
+        })
+      );
     } catch (error) {
       console.error('Error deleting tool:', error);
       dispatch(
         openSnackbar({
           open: true,
-          message: 'Failed to delete tool',
+          message: refusalOf(error, 'Failed to delete tool'),
           variant: 'alert',
           alert: { color: 'error' }
         })
