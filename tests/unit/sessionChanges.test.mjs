@@ -322,4 +322,56 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.equal(marks.length, 2, 'a normal page load leaves no mark');
     delete globalThis.window;
   });
+
+  await t.test('while the service stays away, a tab in use asks less and less often, at most once a minute', async () => {
+    const used = new Map();
+    globalThis.window = { addEventListener: (type, listener) => used.set(type, listener), removeEventListener: (type) => used.delete(type), document: { addEventListener() {}, removeEventListener() {} } };
+    let questions = 0;
+    let down = true;
+    const ask = async () => { questions += 1; if (down) throw new TypeError('Failed to fetch'); return Response.json(person()); };
+    const tab = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => {}, wait: () => {} });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await tab.check(); await rest();
+    // Used every second: the seconds between questions
+    const spacing = [];
+    let last = Date.now();
+    for (let second = 0; second < 300; second += 1) {
+      t.mock.timers.tick(1000);
+      const before = questions;
+      used.get('pointerdown')(); await rest();
+      if (questions > before) { spacing.push((Date.now() - last) / 1000); last = Date.now(); }
+    }
+    assert.deepEqual(spacing.slice(0, 6), [10, 20, 40, 60, 60, 60]);
+    // An answer: back to 10 seconds the next time the service goes away
+    down = false;
+    t.mock.timers.tick(60000); used.get('pointerdown')(); await rest();
+    down = true;
+    await tab.check(); await rest();
+    const before = questions;
+    t.mock.timers.tick(10000); used.get('pointerdown')(); await rest();
+    assert.equal(questions, before + 1, 'after an answer the pause starts again at 10 seconds');
+    t.mock.timers.reset();
+    tab.stop();
+
+    // After a mark, the automatic tries (2, 5, 15 s) don't count: the first question from use is 10 s later
+    const waiting = [];
+    const marked = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => {}, wait: (ms, then) => waiting.push(then) });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await marked.check(); await rest();
+    while (waiting.length) { waiting.shift()(); await rest(); }
+    const afterTries = questions;
+    const gaps = [];
+    let at = Date.now();
+    for (let second = 0; second < 80; second += 1) {
+      t.mock.timers.tick(1000);
+      const count = questions;
+      used.get('pointerdown')(); await rest();
+      if (questions > count) { gaps.push((Date.now() - at) / 1000); at = Date.now(); }
+    }
+    assert.equal(afterTries > 1, true, 'the automatic tries ran');
+    assert.deepEqual(gaps.slice(0, 3), [10, 20, 40], 'then 10, 20, 40 seconds when used');
+    t.mock.timers.reset();
+    marked.stop();
+    delete globalThis.window;
+  });
 });

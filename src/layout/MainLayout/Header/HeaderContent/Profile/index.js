@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
 
 // next
 import { useRouter } from 'next/router';
@@ -47,6 +47,8 @@ import MainCard from 'components/MainCard';
 import Transitions from 'components/@extended/Transitions';
 import useConfig from 'hooks/useConfig';
 import { tellOtherTabs } from 'store/sessionWatch';
+import { useGetParentOrganizationsQuery, useSwitchParentOrganizationMutation, useSendFeedbackMutation } from 'store/api/switchApi';
+import { refusalOf } from 'store/api/organizationApi';
 
 // assets
 import { LogoutOutlined, UserOutlined, WalletOutlined, QuestionCircleOutlined, CommentOutlined, SettingOutlined, EditOutlined, CheckCircleOutlined, ApartmentOutlined, GlobalOutlined } from '@ant-design/icons';
@@ -78,8 +80,6 @@ const Profile = () => {
 
   // Organization selector state
   const [orgDialogOpen, setOrgDialogOpen] = useState(false);
-  const [organizations, setOrganizations] = useState([]);
-  const [loadingOrgs, setLoadingOrgs] = useState(false);
   const [switchingOrg, setSwitchingOrg] = useState(false);
 
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'success' });
@@ -95,27 +95,12 @@ const Profile = () => {
     window.location.href = '/api/auth/logout';
   };
 
-  // Fetch organizations when dialog opens
-  useEffect(() => {
-    if (orgDialogOpen) {
-      fetchOrganizations();
-    }
-  }, [orgDialogOpen]);
-
-  const fetchOrganizations = async () => {
-    setLoadingOrgs(true);
-    try {
-      const response = await fetch('/api/organization/list-parent-organizations');
-      const data = await response.json();
-      if (data.success) {
-        setOrganizations(data.organizations || []);
-      }
-    } catch (err) {
-      console.error('Error fetching organizations:', err);
-    } finally {
-      setLoadingOrgs(false);
-    }
-  };
+  // The organizations, asked each time the dialog opens; a failed answer shows an empty list, as before
+  const orgsAnswer = useGetParentOrganizationsQuery(undefined, { skip: !orgDialogOpen, refetchOnMountOrArgChange: true });
+  const organizations = (orgDialogOpen && orgsAnswer.currentData?.success && orgsAnswer.currentData.organizations) || [];
+  const loadingOrgs = orgsAnswer.isFetching;
+  const [switchParentOrganization] = useSwitchParentOrganizationMutation();
+  const [sendFeedback] = useSendFeedbackMutation();
 
   const handleOpenOrgDialog = (e) => {
     e.stopPropagation();
@@ -155,29 +140,18 @@ const Profile = () => {
 
     setFeedbackSubmitting(true);
     try {
-      const response = await fetch('/api/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: feedbackType,
-          message: feedbackMessage.trim(),
-          userName: user?.name || 'Unknown',
-          userEmail: user?.email || 'unknown@unknown.com',
-          organizationName: user?.organizationName || 'N/A'
-        })
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        setSnackbar({ open: true, message: 'Thank you for your feedback!', severity: 'success' });
-        handleCloseFeedback();
-      } else {
-        setSnackbar({ open: true, message: data.error || 'Failed to submit feedback', severity: 'error' });
-      }
+      await sendFeedback({
+        type: feedbackType,
+        message: feedbackMessage.trim(),
+        userName: user?.name || 'Unknown',
+        userEmail: user?.email || 'unknown@unknown.com',
+        organizationName: user?.organizationName || 'N/A'
+      }).unwrap();
+      setSnackbar({ open: true, message: 'Thank you for your feedback!', severity: 'success' });
+      handleCloseFeedback();
     } catch (error) {
       console.error('Error submitting feedback:', error);
-      setSnackbar({ open: true, message: 'Failed to submit feedback', severity: 'error' });
+      setSnackbar({ open: true, message: refusalOf(error, 'Failed to submit feedback'), severity: 'error' });
     } finally {
       setFeedbackSubmitting(false);
     }
@@ -191,13 +165,7 @@ const Profile = () => {
 
     setSwitchingOrg(true);
     try {
-      const response = await fetch('/api/organization/switch-parent-organization', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ organizationId: orgId })
-      });
-
-      const data = await response.json();
+      const data = await switchParentOrganization(orgId).unwrap();
 
       if (data.success) {
         setOrgDialogOpen(false);

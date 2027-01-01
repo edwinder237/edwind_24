@@ -111,6 +111,9 @@ test('a failed answer is not a sign-out', async (t) => {
       assert.match(readFileSync(new URL(`../../src/${page}`, import.meta.url), 'utf8'), /unanswered\) return <TryAgainScreen \/>;/, page);
     }
     assert.match(readFileSync(new URL('../../src/pages/onboarding.js', import.meta.url), 'utf8'), /if \(!userLoading && !isAuthenticated && !unanswered\) \{\s+router\.push\('\/'\);/);
+    // The inactive page: somebody said nobody is signed in (401, 403) → on to the sign-in, not turning for ever
+    const inactive = readFileSync(new URL('../../src/pages/subscription-inactive.js', import.meta.url), 'utf8');
+    assert.match(inactive, /const signedOut = !user && !unanswered && !isLoading && !isAuthenticated;\s+useEffect\(\(\) => \{\s+if \(signedOut\) router\.replace\('\/projects'\);/);
 
     await ask({ status: 200, data: person });
     assert.equal(state().isAuthenticated, true, 'its button asks again, and an answer signs in');
