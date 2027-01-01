@@ -31,7 +31,6 @@ import {
 } from "@ant-design/icons";
 import loadWhenOpened from "components/loadWhenOpened";
 // Import from index.js which controls which version to use (Legacy or RTK)
-import TabSettings from "./Settings-tab";
 import AgendaTab from "./Agenda-tab";
 import getTabIcons from "utils/getTabIcons";
 import ParticipantsDrawer from "./Participants";
@@ -42,6 +41,7 @@ const ProjectChecklist = loadWhenOpened(() => import("./Project-Checklist-tab"))
 const ProjectAssessmentsTab = loadWhenOpened(() => import("./Assessments-tab"));
 const GroupTable = loadWhenOpened(() => import("./Groups"));
 const ParkingLot = loadWhenOpened(() => import("./ParkingLot"));
+const TabSettings = loadWhenOpened(() => import("./Settings-tab"));
 
 // Tab Panel Component
 function TabPanel(props) {
