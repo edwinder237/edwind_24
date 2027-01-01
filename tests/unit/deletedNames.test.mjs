@@ -77,6 +77,25 @@ for (const [kind, { table, field, text, old }] of Object.entries(KINDS)) {
     assert.deepEqual([row(old).isActive, row(old + SHIFT).isActive, row(old + SHIFT)[text]], [false, false, 'Theirs']);
   });
 
+  test(`the name of a ${kind} is free in the other sub-organization of the same organization, whoever uses it or deleted it there`, async () => {
+    const first = structuredClone(rows().filter(({ sub_organizationId: part }) => part === 1001));
+    const ids = {};
+    for (const name of ['Coach', 'Used']) {
+      const { statusCode, body } = await add(kind, { [field]: name, [text]: 'In the second', sub_organizationId: 1002 });
+      assert.deepEqual([statusCode, body.sub_organizationId, row(body.id).sub_organizationId], [201, 1002, 1002], name);
+      assert.ok(!first.some(({ id }) => id === body.id), 'one of its own');
+      ids[name] = body.id;
+      assert.equal((await add(kind, { [field]: name, sub_organizationId: 1002 })).statusCode, 409, 'once in each');
+    }
+    // Both parts have a deleted one: the one of the part that was chosen comes back
+    row(ids.Coach).isActive = false;
+    assert.deepEqual([(await add(kind, { [field]: 'Coach', sub_organizationId: 1002 })).body.id, row(old).isActive], [ids.Coach, false]);
+    row(ids.Coach).isActive = false;
+    assert.deepEqual([(await add(kind, { [field]: 'Coach', sub_organizationId: 1001 })).body.id, row(ids.Coach).isActive], [old, false]);
+    row(old).isActive = false;
+    assert.deepEqual(rows().filter(({ sub_organizationId: part }) => part === 1001).map(({ id, isActive, [field]: name }) => [id, isActive, name]), first.map(({ id, isActive, [field]: name }) => [id, isActive, name]));
+  });
+
   test(`a ${kind} isn't renamed to the name of a deleted one, and the answer says what to do`, async () => {
     const before = structuredClone(rows());
     const { statusCode, body } = await change(kind, old + 1, { [field]: 'Coach' });
