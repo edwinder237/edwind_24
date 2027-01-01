@@ -102,6 +102,7 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
   let noAnswers = 0;
   let lastWasNoAnswer = false;
   let usedPause = ASKING.whenUsedAtMostEvery;
+  let askedBecauseUsed = false;
   const check = () => {
     // A mark that arrives while asking is answered by one more question once this one is back
     if (asking) {
@@ -133,10 +134,13 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
       }
       return 'unchanged';
     })().then((outcome) => {
-      // The service stays away: each further question without an answer doubles the pause before the next when used
-      const stillNoAnswer = lastWasNoAnswer && outcome === 'no answer';
+      // The service stays away: each question asked because the tab was used, and left without an answer,
+      // doubles the pause before the next one. The automatic tries after a mark don't count; an answer resets it.
+      const fromUse = askedBecauseUsed;
+      askedBecauseUsed = false;
       lastWasNoAnswer = outcome === 'no answer';
-      usedPause = stillNoAnswer ? Math.min(usedPause * 2, ASKING.whenUsedAtLeastEvery) : ASKING.whenUsedAtMostEvery;
+      if (!lastWasNoAnswer) usedPause = ASKING.whenUsedAtMostEvery;
+      else if (fromUse) usedPause = Math.min(usedPause * 2, ASKING.whenUsedAtLeastEvery);
       // No answer: asked again after a moment, a few times, then at the next mark, visit or use
       if (outcome === 'no answer' && noAnswers < ASKING.againAfterNoAnswer.length) {
         wait(ASKING.againAfterNoAnswer[noAnswers++], check);
@@ -165,7 +169,10 @@ export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url,
   // While the last question had no answer (a shared computer: somebody may have signed in since), the tab
   // asks again when it is looked at or used, one question at a time, with a pause between
   const onUsed = () => {
-    if (lastWasNoAnswer && Date.now() - lastAsked >= usedPause) check();
+    if (lastWasNoAnswer && !asking && Date.now() - lastAsked >= usedPause) {
+      askedBecauseUsed = true;
+      check();
+    }
   };
   const USED = ['focus', 'pointerdown', 'keydown'];
   window.addEventListener('storage', onStorage);

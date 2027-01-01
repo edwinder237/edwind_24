@@ -352,6 +352,26 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.equal(questions, before + 1, 'after an answer the pause starts again at 10 seconds');
     t.mock.timers.reset();
     tab.stop();
+
+    // After a mark, the automatic tries (2, 5, 15 s) don't count: the first question from use is 10 s later
+    const waiting = [];
+    const marked = watch.listenToOtherTabs(() => whoAndWhere(person()), { ask, loadAgain: () => {}, wait: (ms, then) => waiting.push(then) });
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await marked.check(); await rest();
+    while (waiting.length) { waiting.shift()(); await rest(); }
+    const afterTries = questions;
+    const gaps = [];
+    let at = Date.now();
+    for (let second = 0; second < 80; second += 1) {
+      t.mock.timers.tick(1000);
+      const count = questions;
+      used.get('pointerdown')(); await rest();
+      if (questions > count) { gaps.push((Date.now() - at) / 1000); at = Date.now(); }
+    }
+    assert.equal(afterTries > 1, true, 'the automatic tries ran');
+    assert.deepEqual(gaps.slice(0, 3), [10, 20, 40], 'then 10, 20, 40 seconds when used');
+    t.mock.timers.reset();
+    marked.stop();
     delete globalThis.window;
   });
 });
