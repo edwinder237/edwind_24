@@ -121,11 +121,11 @@ const status = [
   },
 ];
 
-// Tab Panel Component - MOVED OUTSIDE to prevent recreation on re-renders
 // Loads when its tab is first opened: the settings bring the date pickers
 const CourseSettings = loadWhenOpened(() => import("../components/settings/CourseSettings"));
 const SETTINGS_TAB = 7;
 
+// Tab Panel Component - MOVED OUTSIDE to prevent recreation on re-renders
 function TabPanel({ children, value, index, ...other }) {
   return (
     <div

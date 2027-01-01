@@ -9,7 +9,8 @@ const nextConfig = {
   reactStrictMode: true,
   // The version the menu shows, from package.json, as a value in the code (not the whole package.json)
   compiler: {
-    define: { __APP_VERSION__: JSON.stringify(require('./package.json').version) }
+    // Next writes each value as text itself (JSON.stringify): the value here is the version, not code
+    define: { __APP_VERSION__: require('./package.json').version }
   },
   // No AGENTS.md from "next dev" (Next.js 16 writes one by default)
   agentRules: false,
