@@ -7,6 +7,7 @@
  */
 
 import { formatInTimeZone } from 'date-fns-tz';
+import { appAddress } from '../appAddress.js';
 import { escapeHtml, escapeHtmlWithBreaks, safeHttpUrl } from '../email/safeHtml.js';
 import { DEFAULT_TIME_ZONE } from '../constants.js';
 
@@ -111,9 +112,7 @@ function getDefaultProfessionalTemplate() {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch><o:AllowPNG/></o:OfficeDocumentSettings></xml><![endif]-->
     <!--[if !mso]><!-->
-    <link href="https://fonts.googleapis.com/css?family=Abril+Fatface" rel="stylesheet" type="text/css">
-    <link href="https://fonts.googleapis.com/css?family=Droid+Serif" rel="stylesheet" type="text/css">
-    <link href="https://fonts.googleapis.com/css?family=Ubuntu" rel="stylesheet" type="text/css">
+    <link href="${escapeHtml(appAddress())}/fonts/ubuntu/ubuntu.css" rel="stylesheet" type="text/css">
     <!--<![endif]-->
     <style>
         * {

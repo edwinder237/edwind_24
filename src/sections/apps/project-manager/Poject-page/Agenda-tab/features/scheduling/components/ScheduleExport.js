@@ -325,7 +325,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       // The page may show text, images and styles in the print window, and run nothing
       const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
-      // Once: when its pictures and fonts are there, or after four seconds without them (they come from other hosts)
+      // Once: when its pictures and fonts are there, or after four seconds without them (its pictures come from another host)
       let isAsked = false;
       const askToPrint = () => {
         if (isAsked) return;
