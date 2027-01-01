@@ -320,7 +320,7 @@ const CourseSyllabus = ({ course, modules }) => {
         title: assessment.title || '',
         description: assessment.description || '',
         maxScore: assessment.maxScore || 100,
-        passingScore: assessment.passingScore || 70,
+        passingScore: assessment.passingScore ?? 70, // 0 is one too: everybody passes
         allowRetakes: assessment.allowRetakes !== undefined ? assessment.allowRetakes : true,
         maxAttempts: assessment.maxAttempts || '',
         scoreStrategy: assessment.scoreStrategy || 'latest',
