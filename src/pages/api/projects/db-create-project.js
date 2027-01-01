@@ -5,6 +5,7 @@ import { scopedCreate, scopedFindFirst } from '../../../lib/prisma/scopedQueries
 import { subOrganizationForNew, toRecordId } from '../../../lib/prisma/tenancy.js';
 import { RESOURCES, WITHOUT_SUBSCRIPTION } from "../../../lib/features/featureAccess";
 import { enforceResourceLimit } from "../../../lib/features/subscriptionService";
+import { contentOfCurriculum } from '../../../lib/learning/copies.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
@@ -143,33 +144,13 @@ export default createHandler({
         const projectTitle = (newProject.title || 'Untitled Project').substring(0, 200);
         const curriculumTitle = `${projectTitle} - Curriculum`;
 
+        // With its courses and support activities, in one go: if one can't be made, none is
         const newCurriculum = await scopedCreate(orgContext, 'curriculums', {
           title: curriculumTitle,
           description: curriculum.description,
           isDefault: false,
           sub_organizationId: subOrganizationId
-        });
-
-        if (curriculum.curriculum_courses.length > 0) {
-          await prisma.curriculum_courses.createMany({
-            data: curriculum.curriculum_courses.map(cc => ({
-              curriculumId: newCurriculum.id,
-              courseId: cc.courseId
-            }))
-          });
-        }
-
-        if (curriculum.supportActivities.length > 0) {
-          await prisma.supportActivities.createMany({
-            data: curriculum.supportActivities.map(sa => ({
-              title: sa.title,
-              description: sa.description,
-              duration: sa.duration,
-              materials: sa.materials,
-              curriculumId: newCurriculum.id
-            }))
-          });
-        }
+        }, { madeTogether: contentOfCurriculum(curriculum, orgContext.userId) });
 
         curriculumIdToLink = newCurriculum.id;
       }

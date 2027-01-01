@@ -1,7 +1,18 @@
 import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
+import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
 import { readSubOrganizationIds } from '../../../lib/prisma/tenancy.js';
+import { projectClock } from '../../../lib/projects/projectClock.js';
+import { formatDuration, getModuleDisplayDuration } from '../../../utils/durationCalculations.js';
+
+const MODULES = { select: { id: true, activities: { select: { duration: true } } } };
+
+/** The length of a course as its activities make it; none when no activity has one */
+const lengthOf = ({ modules }) => {
+  const minutes = modules.reduce((total, module) => total + getModuleDisplayDuration(module), 0);
+  return minutes > 0 ? formatDuration(minutes) : null;
+};
 
 export default createHandler({
   scope: 'org',
@@ -9,15 +20,13 @@ export default createHandler({
     const { participantId, projectId } = req.query;
 
     if (!participantId || !projectId) {
-      return res.status(400).json({
-        success: false,
-        message: 'Participant ID and Project ID are required'
-      });
+      throw new ValidationError('Participant ID and Project ID are required');
     }
 
     // The project must be one of the caller's organization.
     // Courses and progress are read only where they are the caller's too.
-    const project = await requireProject(req, projectId, { select: { id: true } });
+    const project = await requireProject(req, projectId, { select: { id: true, project_settings: { select: { timezone: true } } } });
+    const { dayOf } = projectClock(project.project_settings?.timezone);
     const subOrganizationIds = readSubOrganizationIds(req.orgContext);
     const ownCourse = { sub_organizationId: { in: subOrganizationIds } };
 
@@ -34,10 +43,7 @@ export default createHandler({
     });
 
     if (!participant) {
-      return res.status(404).json({
-        success: false,
-        message: 'Participant not found in this project'
-      });
+      throw new NotFoundError('Participant not found in this project');
     }
 
     // Get all course progress for this participant (not just from project_participants relation)
@@ -52,7 +58,7 @@ export default createHandler({
           course: ownCourse
         },
         include: {
-          course: true
+          course: { include: { modules: MODULES } }
         }
       }),
 
@@ -92,14 +98,7 @@ export default createHandler({
         include: {
           course: {
             include: {
-              modules: {
-                select: {
-                  id: true,
-                  _count: {
-                    select: { activities: true }
-                  }
-                }
-              }
+              modules: MODULES
             }
           },
           event_module_progress: {
@@ -130,8 +129,8 @@ export default createHandler({
         title: course.title,
         completed: courseProgress.completed || false,
         score: null,
-        duration: course.estimatedDuration ? `${course.estimatedDuration} min` : '60 min',
-        date: courseProgress.lastUpdated ? new Date(courseProgress.lastUpdated).toISOString().split('T')[0] : null,
+        duration: lengthOf(course),
+        date: courseProgress.lastUpdated ? dayOf(courseProgress.lastUpdated) : null,
         source: 'enrolled'
       });
     });
@@ -139,15 +138,12 @@ export default createHandler({
     // Add event courses (check if there's progress data from event_module_progress)
     eventCourses.forEach((event) => {
       if (event.course) {
-        // Look for any existing progress for this participant and course
-        const existingProgress = allParticipantProgress.find(ep => ep.courseId === event.course.id);
-
         // Check if participant attended this event (present or late counts as attended)
         const attendanceStatus = event.event_attendees?.[0]?.attendance_status;
         const hasAttended = attendanceStatus === 'present' || attendanceStatus === 'late';
 
         // Only count modules that have activities (modules with 0 activities don't count)
-        const modulesWithActivities = event.course.modules?.filter(m => m._count?.activities > 0) || [];
+        const modulesWithActivities = event.course.modules.filter(m => m.activities.length > 0);
         const totalModules = modulesWithActivities.length;
 
         // Count completed modules (only those with activities)
@@ -161,8 +157,8 @@ export default createHandler({
         const isCompleteNoActivities = hasNoActivitiesToComplete && hasAttended;
 
         const isCompletedFromModules = totalModules > 0 && completedModulesInEvent >= totalModules;
-        // Course is complete if: already marked complete, all modules done, OR (no activities AND attended)
-        const isCompleted = existingProgress?.completed || isCompletedFromModules || isCompleteNoActivities;
+        // Course is complete if all modules are done, OR (no activities AND attended)
+        const isCompleted = isCompletedFromModules || isCompleteNoActivities;
 
         // Calculate progress percentage - 100% only if no activities AND attended
         const progressPercentage = isCompleteNoActivities ? 100 : (totalModules > 0 ? (completedModulesInEvent / totalModules) * 100 : 0);
@@ -189,10 +185,8 @@ export default createHandler({
             totalModules: totalModules,
             progressPercentage: progressPercentage,
             score: null,
-            duration: event.course.estimatedDuration ? `${event.course.estimatedDuration} min` : '60 min',
-            date: existingProgress?.lastUpdated
-              ? new Date(existingProgress.lastUpdated).toISOString().split('T')[0]
-              : null,
+            duration: lengthOf(event.course),
+            date: null, // A course with progress has its day above
             source: 'event'
           });
         }

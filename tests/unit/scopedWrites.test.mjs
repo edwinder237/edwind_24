@@ -3,7 +3,7 @@
 // own record and nothing else.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { model } from '../helpers/stubDb.mjs';
 import { ALLOWED_RELATION_WRITES, JSON_FIELDS, TENANCY_FIELDS, fieldWritingElsewhere } from '../../src/lib/prisma/tenancy.js';
@@ -99,6 +99,19 @@ test('the two relation writes routes need are accepted, in exactly that form', a
     assert.equal(fieldWritingElsewhere('participants', { role }), 'role', JSON.stringify(role));
   }
   assert.equal(fieldWritingElsewhere('projects', { user: { disconnect: true } }), 'user');
+});
+
+test('records to make together with a new one come apart from its data, and change nothing that was checked', async () => {
+  reset();
+  const together = { curriculum_courses: { create: [{ courseId: 7 }] } };
+  await assert.rejects(scopedCreate(A, 'curriculums', { title: 'C', ...together }), refused, 'in the data they are refused');
+  await scopedCreate(A, 'curriculums', { title: 'C', sub_organizationId: 2 }, { madeTogether: { ...together, sub_organizationId: 3 } });
+  const [{ args }, ...more] = wrote();
+  assert.deepEqual([args.data, more.length], [{ title: 'C', sub_organizationId: 2, ...together }, 0]);
+  // Only what a route puts together itself, from records it read as the caller's own
+  const routes = readdirSync(new URL('../../src/', import.meta.url), { recursive: true }).filter((file) => file.endsWith('.js') && !file.endsWith('scopedQueries.js'));
+  const given = routes.flatMap((file) => readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8').match(/\bmadeTogether\b[^()]*\(?/g) ?? []);
+  assert.deepEqual([...new Set(given)], ['madeTogether: contentOfCurriculum(']);
 });
 
 test('plain values, dates, lists and JSON fields are written as before', async () => {

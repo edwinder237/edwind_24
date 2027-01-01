@@ -219,9 +219,12 @@ export async function scopedCount(orgContext, model, options = {}) {
  * @param {Object} orgContext - Organization context
  * @param {string} model - Prisma model name
  * @param {Object} data - Data to create
+ * @param {{ select?: Object, include?: Object, madeTogether?: Object }} [options] - What to give back of it (without it, all its
+ *   own fields), and the records to make together with it, as `madeTogether`: { relation: { create: [...] } }. The route puts those together
+ *   itself, from what it read as the caller's own. In `data` they are refused, because that can come from a request.
  * @returns {Promise<Object>} Created record
  */
-export async function scopedCreate(orgContext, model, data) {
+export async function scopedCreate(orgContext, model, data, { select, include, madeTogether } = {}) {
   if (!orgContext) {
     throw new ValidationError('Organization context is required');
   }
@@ -242,7 +245,9 @@ export async function scopedCreate(orgContext, model, data) {
   }
 
   return await prisma[model].create({
-    data
+    data: { ...madeTogether, ...data },
+    ...(select && { select }),
+    ...(include && { include })
   });
 }
 
