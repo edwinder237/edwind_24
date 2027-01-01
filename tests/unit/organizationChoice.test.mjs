@@ -34,14 +34,14 @@ const { SESSION_COOKIE_NAME } = await import('../../src/lib/auth/sessionIdentity
 const { encrypt } = await import('../../src/lib/crypto/index.js');
 
 const chosen = (organizationId) => encodeURIComponent(encrypt({ organizationId }));
-async function call(path, body = {}, current = null) {
+async function call(path, body = {}, current = null, method = 'POST') {
   store = createSchemaDb(twoOrganizations());
   const { default: route } = await import(`../../src/pages/api/${path}.js`);
   const cookies = [`${SESSION_COOKIE_NAME}=${createSessionToken({ userId: MEMBER, sessionId: 'made-up' })}`, ...(current ? [`edwind_current_org=${chosen(current)}`] : []), 'csrf-token=made-up'];
   const res = makeRes();
   const { log, error, warn } = console;
   Object.assign(console, { log() {}, error() {}, warn() {} });
-  await route({ method: 'POST', url: `/api/${path}`, query: {}, body, headers: { cookie: cookies.join('; '), 'x-csrf-token': 'made-up' } }, res).finally(() => Object.assign(console, { log, error, warn }));
+  await route({ method, url: `/api/${path}`, query: {}, body, headers: { cookie: cookies.join('; '), 'x-csrf-token': 'made-up' } }, res).finally(() => Object.assign(console, { log, error, warn }));
   const user = store.tables.user.find((row) => row.workos_user_id === MEMBER);
   return { status: res.statusCode, text: JSON.stringify(res.body), subOrganization: user.sub_organizationId, cookie: String(res.getHeader?.('Set-Cookie') ?? '') };
 }
@@ -93,4 +93,14 @@ test('a browser that still names an organization the person has left gets nothin
   assert.doesNotMatch(answer.text, /foreign/i);
   const own = await call('projects/fetchParticipantsDetails', { projectId: 1301 }, 'own-org');
   assert.equal(own.status, 200, own.text);
+});
+
+test('who is signed in, in a browser where somebody else chose theirs, is told about their own organization only', async () => {
+  const answer = await call('user', {}, 'foreign-org', 'GET');
+  assert.equal(answer.status, 200, answer.text);
+  assert.doesNotMatch(answer.text, /foreign/i);
+  const own = await call('user', {}, 'own-org', 'GET');
+  const without = ({ text }) => ({ ...JSON.parse(text), createdAt: null, updatedAt: null });
+  assert.deepEqual(without(answer), without(own), 'the same as with the right choice');
+  assert.match(answer.cookie, /edwind_current_org=[^;]/, 'and that is the choice from now on');
 });
