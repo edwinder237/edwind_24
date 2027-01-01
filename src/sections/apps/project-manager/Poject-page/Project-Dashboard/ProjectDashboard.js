@@ -23,6 +23,7 @@ import { CalendarOutlined, DashboardOutlined } from "@ant-design/icons";
 import { useGetProjectChecklistQuery, useGetProjectSettingsQuery } from 'store/api/projectApi';
 import { derivedSelectors } from 'store/selectors';
 import { selectProjectSettings, selectProjectInfo, selectProjectInstructors } from 'store/reducers/project/settings';
+import { NO_ATTENDANCE_YET } from 'utils/attendanceRate';
 import { countProjectDays } from 'utils/projectDays';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
@@ -207,29 +208,27 @@ const ProjectDashboard = ({ project, styles }) => {
   // Get progress metrics from the live selectors
   const getProgressMetrics = () => {
     const liveTechnical = technicalCompletion?.completionPercentage;
-    const liveAttendance = Math.round(attendanceSummary?.attendanceRate || 0);
     const liveCourseCompletion = courseCompletionRate; // NEW: Real course completion from CQRS
 
     // Check if selector has actual checklist data (not just computed 0% from empty list)
     const hasSelectorData = technicalCompletion?.totalChecklistItems > 0;
     const technical = hasSelectorData ? liveTechnical : 0;
 
-    // For attendance, use selector if we have attendance data
-    const hasAttendanceData = attendanceSummary?.attendanceRate !== undefined;
-    const attendance = hasAttendanceData ? liveAttendance : 0;
+    // The overall progress counts everybody on every session, also the ones to come; the rate counts who is marked
+    const attended = Math.round(attendanceSummary?.attendedOfEverySession || 0);
 
     // For course completion, use selector if data exists
     const hasCourseCompletionData = courseCompletionRate !== undefined;
     const learning = hasCourseCompletionData ? liveCourseCompletion : 0;
 
     // Calculate overall progress
-    const overall = (learning + technical + attendance) / 3;
+    const overall = (learning + technical + attended) / 3;
 
     return {
       overall: Math.round(overall),
       learning,
       technical,
-      attendance
+      attendance: attendanceSummary?.attendanceRate ?? null
     };
   };
 
@@ -276,12 +275,12 @@ const ProjectDashboard = ({ project, styles }) => {
           <Typography variant="body2" fontWeight={500}>{label}</Typography>
         </Box>
         <Typography variant="body2" fontWeight={700} color={theme.palette[color].main}>
-          {value}%
+          {value === null ? NO_ATTENDANCE_YET : `${value}%`}
         </Typography>
       </Box>
       <LinearProgress 
         variant="determinate" 
-        value={value}
+        value={value ?? 0}
         sx={{ 
           ...styles.progressBar,
           '& .MuiLinearProgress-bar': {
@@ -615,7 +614,7 @@ const ProjectDashboard = ({ project, styles }) => {
                     />
                     <ProgressIndicator
                       label="Attendance Rate"
-                      value={Math.round(progressMetrics.attendance)}
+                      value={progressMetrics.attendance}
                       color="warning"
                     />
                   </Stack>

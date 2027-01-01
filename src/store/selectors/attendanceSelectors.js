@@ -8,6 +8,7 @@
 
 import { createSelector } from '@reduxjs/toolkit';
 import { entitySelectors } from '../entities';
+import { attendanceOf } from 'utils/attendanceRate';
 
 // ==============================|| BASE SELECTORS ||============================== //
 
@@ -58,7 +59,8 @@ export const selectAttendanceSummary = createSelector(
         late: 0,
         scheduled: 0
       },
-      attendanceRate: 0,
+      attendanceRate: null,
+      attendedOfEverySession: 0,
       trendsLastWeek: [],
       problemParticipants: [],
       perfectAttendees: []
@@ -114,10 +116,12 @@ export const selectAttendanceSummary = createSelector(
       }
     });
 
-    // Overall attendance rate
-    const totalAttended = summary.overallStats.present + summary.overallStats.late;
-    summary.attendanceRate = summary.totalAttendanceRecords > 0
-      ? (totalAttended / summary.totalAttendanceRecords) * 100
+    // Overall attendance rate, of the people who are marked
+    const { came, rate } = attendanceOf(summary.overallStats);
+    summary.attendanceRate = rate;
+    // "% Complete" on the project page still counts everybody on every session, also the ones to come
+    summary.attendedOfEverySession = summary.totalAttendanceRecords > 0
+      ? (came / summary.totalAttendanceRecords) * 100
       : 0;
 
     // Sort problem participants by worst attendance

@@ -9,6 +9,7 @@
 import { createSelector } from '@reduxjs/toolkit';
 import { entitySelectors } from '../entities';
 import { transformCourseWithCompletion, isAttendanceValid } from 'utils/courseCompletionCalculator';
+import { attendanceOf } from 'utils/attendanceRate';
 
 // ==============================|| BASE SELECTORS ||============================== //
 
@@ -139,7 +140,8 @@ export const selectParticipantCourseAssignments = createSelector(
                   totalEvents: 0,
                   eventsAttended: 0,
                   eventsAbsent: 0,
-                  attendanceRate: 0,
+                  eventsMarked: 0,
+                  attendanceRate: null,
                   statuses: [],
                   sessions: [] // Track individual session details
                 });
@@ -171,9 +173,9 @@ export const selectParticipantCourseAssignments = createSelector(
 
       // Calculate final attendance rate for each participant and sort sessions by date
       participantStats.forEach(stats => {
-        stats.attendanceRate = stats.totalEvents > 0
-          ? Math.round((stats.eventsAttended / stats.totalEvents) * 100)
-          : 0;
+        const { marked, rate } = attendanceOf({ present: stats.eventsAttended, absent: stats.eventsAbsent });
+        stats.eventsMarked = marked;
+        stats.attendanceRate = rate;
         stats.isCompleted = stats.eventsAttended === stats.totalEvents && stats.totalEvents > 0;
         // Sort sessions by start date
         stats.sessions.sort((a, b) => new Date(a.start) - new Date(b.start));
