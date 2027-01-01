@@ -136,9 +136,16 @@ test('a topic that was deleted can be added again: it comes back, as it was type
   assert.equal(topic(33).isActive, false);
 });
 
+test('the list of topics: by title, of the own organization, without the deleted ones', async () => {
+  assert.deepEqual((await send('topics/index', 'GET')).body.map(({ title, organization }) => [title, organization]), [['SAFETY', 'Main'], ['TOOLS', 'Main']]);
+  await send('topics/[id]', 'DELETE', {}, { id: '30' });
+  assert.deepEqual([(await send('topics/index', 'GET')).body.map(({ title }) => title), topic().updatedBy], [['TOOLS'], 'user_a']);
+});
+
 test('a topic is changed: as its window sends it, and only what was sent', async () => {
-  await send('topics/[id]', 'PUT', { title: 'SAFETY', isActive: '' }, { id: '30' });
+  const answer = (await send('topics/[id]', 'PUT', { title: 'SAFETY', isActive: '' }, { id: '30' })).body;
   assert.deepEqual(only(topic(), TOPIC), ['SAFETY', 'Be careful', 'red', 'shield', true]);
+  assert.deepEqual([topic().updatedBy, answer.updatedBy, answer.organization], ['user_a', 'user_a', 'Main']);
   assert.deepEqual(only((await send('topics/[id]', 'PUT', { title: ' SAFE ', ...EMPTY, color: 'green' }, { id: '30' })).body, TOPIC), ['SAFE', null, 'green', null, true]);
   for (const [description, kept] of [[' Wear a hat ', 'Wear a hat'], ['  ', null]]) { await send('topics/[id]', 'PUT', { title: 'SAFE', description, isActive: false }, { id: 30 }); assert.deepEqual(only(topic(), TOPIC), ['SAFE', kept, 'green', null, false]); }
 
