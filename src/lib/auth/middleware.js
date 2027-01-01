@@ -5,20 +5,11 @@
  * Uses cached claims for 1-2ms permission checks.
  */
 
-import { WorkOS } from '@workos-inc/node';
 import { getClaimsFromRequest } from './claimsManager';
 import { findOrganizationClaim, hasSubOrgAccess } from './claims';
 import { hasPermission } from './policyMap';
 import { logFailure } from '../errors/errorLog.js';
-
-// Initialize WorkOS
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+import { signInService } from './signInService.js';
 
 /**
  * Gets user claims from request and attaches to req object
@@ -30,7 +21,7 @@ const getWorkOS = () => {
  */
 export async function attachUserClaims(req, res) {
   try {
-    const claims = await getClaimsFromRequest(req, getWorkOS());
+    const claims = await getClaimsFromRequest(req, signInService());
 
     if (!claims) {
       return null;

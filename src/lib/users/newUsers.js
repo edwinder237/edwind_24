@@ -4,8 +4,8 @@
  */
 import { randomBytes } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
-import { WorkOS } from '@workos-inc/node';
 import { toAssignableRole } from '../auth/assignableRoles.js';
+import { serviceWithin } from '../auth/signInService.js';
 import { reasonOf } from '../errors/reasonOf.js';
 import { holdPerson } from '../organization/organizationPeople.js';
 import { findByAddress, inAnyCapitals, isSameAddress, toAddress } from './addresses.js';
@@ -20,12 +20,10 @@ const TRIES = 5;
  */
 export const LIMITS = Object.freeze({ send: 4500, other: 1500, pause: 1000 });
 
-/** The sign-in service for invitations. Its package has no time limit of its own. */
+/** The sign-in service for invitations, with limits of their own: an invitation that was sent can still be taken back */
 export function invitationService(limits = LIMITS) {
   const isSend = (url, method) => method === 'POST' && new URL(url).pathname.endsWith('/invitations');
-  return new WorkOS(process.env.WORKOS_API_KEY, {
-    fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(isSend(url, options?.method) ? limits.send : limits.other) }),
-  });
+  return serviceWithin((url, options) => (isSend(url, options?.method) ? limits.send : limits.other));
 }
 
 /** Whether the database refused a record because another one has the same value in this field */

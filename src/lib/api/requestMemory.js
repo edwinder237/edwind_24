@@ -9,11 +9,17 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 const memory = new AsyncLocalStorage();
 
 /**
- * @param {Function} handler - Next.js API route handler
+ * @param {Function} handler - Next.js API route handler, or a page's getServerSideProps
  * @returns {Function} The same handler, with a memory of its own for each request
  */
 export function withRequestMemory(handler) {
-  return (req, res) => memory.run(new Map(), () => handler(req, res));
+  return (...given) => memory.run({ startedAt: performance.now(), answers: new Map() }, () => handler(...given));
+}
+
+/** How long this request has been running, in milliseconds. Outside a request it is 0 */
+export function timeInRequest() {
+  const known = memory.getStore();
+  return known ? performance.now() - known.startedAt : 0;
 }
 
 /**
@@ -25,7 +31,7 @@ export function withRequestMemory(handler) {
  * @returns {Promise<T>}
  */
 export function oncePerRequest(key, read) {
-  const known = memory.getStore();
+  const known = memory.getStore()?.answers;
   if (!known) return read();
   if (!known.has(key)) known.set(key, read());
   return known.get(key);
@@ -33,5 +39,5 @@ export function oncePerRequest(key, read) {
 
 /** After a change: the next one who asks in this request reads it again */
 export function forgetInThisRequest(key) {
-  memory.getStore()?.delete(key);
+  memory.getStore()?.answers.delete(key);
 }

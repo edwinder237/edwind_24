@@ -10,10 +10,8 @@
 
 import { createHandler } from '../../../../lib/api/createHandler';
 import prisma from '../../../../lib/prisma';
-import { WorkOS } from '@workos-inc/node';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../../lib/auth/signInService.js';
 
 // WorkOS Pricing (as of 2024)
 // Free tier: Up to 1M MAU included
@@ -88,12 +86,12 @@ export default createHandler({
 
     try {
       // List users from WorkOS (paginated, get first page for count estimate)
-      const workosUsers = await workos.userManagement.listUsers({
+      const workosUsers = await signInService().userManagement.listUsers({
         limit: 1 // Just to get the metadata
       });
 
       // List organizations from WorkOS
-      const workosOrgs = await workos.organizations.listOrganizations({
+      const workosOrgs = await signInService().organizations.listOrganizations({
         limit: 1
       });
 

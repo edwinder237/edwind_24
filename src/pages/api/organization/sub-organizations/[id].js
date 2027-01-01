@@ -8,15 +8,13 @@
  * DELETE: Delete sub-organization
  */
 
-import { WorkOS } from '@workos-inc/node';
 import prisma from '../../../../lib/prisma';
 import { createHandler } from '../../../../lib/api/createHandler';
 import { ValidationError, NotFoundError } from '../../../../lib/errors/index.js';
 import { invalidateClaimsCache, warmClaimsCache } from '../../../../lib/auth/claimsCache.js';
 import { logFailure } from '../../../../lib/errors/errorLog.js';
+import { signInService } from '../../../../lib/auth/signInService.js';
 import { textToSave } from '../../../../lib/api/partialUpdate.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
 
 // Helper to verify sub-organization ownership
 async function verifySubOrgOwnership(id, orgContext) {
@@ -173,7 +171,7 @@ async function handleDelete(req, res) {
   if (workosUserId) {
     try {
       await invalidateClaimsCache(workosUserId);
-      await warmClaimsCache(req, workos);
+      await warmClaimsCache(req, signInService());
     } catch (cacheError) {
       logFailure('Error refreshing claims cache:', cacheError, req);
       // Don't fail the request if cache refresh fails

@@ -8,13 +8,11 @@ import { asksToDeactivate } from '../../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../../lib/prisma';
 import { invitationService } from '../../../../../../lib/users/newUsers.js';
 import { isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '../../../../../../lib/users/signInRecord.js';
-import { WorkOS } from '@workos-inc/node';
 import { logFailure } from '../../../../../../lib/errors/errorLog.js';
 import { invalidateClaimsCache } from '../../../../../../lib/auth/claimsCache.js';
 import { accountOf, deleteAccount, endMembership } from '../../../../../../lib/users/signInAccount.js';
 import { MEMBERSHIPS, leaveOrganization, whenRemoved } from '../../../../../../lib/organization/organizationPeople.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../../../../lib/auth/signInService.js';
 
 // ── PUT — Edit user fields ──
 async function handlePut(req, res) {
@@ -147,7 +145,7 @@ async function handleDelete(req, res) {
   // 1. Resolve WorkOS user ID (fall back to email lookup if not in DB)
   let workosUserId;
   try {
-    workosUserId = await accountOf(workos, user);
+    workosUserId = await accountOf(signInService(), user);
   } catch (lookupError) {
     logFailure('WorkOS user lookup by email failed:', lookupError, req);
     return res.status(502).json(UNREACHABLE);
@@ -163,7 +161,7 @@ async function handleDelete(req, res) {
     const organization = await prisma.organizations.findUnique({ where: { id: orgId }, select: { workos_org_id: true } });
     let endedIds;
     try {
-      endedIds = await endMembership(workos, workosUserId, organization?.workos_org_id);
+      endedIds = await endMembership(signInService(), workosUserId, organization?.workos_org_id);
     } catch (membershipError) {
       logFailure('Failed to end WorkOS membership:', membershipError, req);
       return res.status(502).json(UNREACHABLE);
@@ -187,7 +185,7 @@ async function handleDelete(req, res) {
 
   // 3. Delete from WorkOS
   try {
-    await deleteAccount(workos, workosUserId);
+    await deleteAccount(signInService(), workosUserId);
   } catch (deleteError) {
     logFailure('Failed to delete WorkOS user:', deleteError, req);
     return res.status(502).json(UNREACHABLE);

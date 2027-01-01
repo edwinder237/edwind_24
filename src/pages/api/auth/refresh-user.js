@@ -1,20 +1,14 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { invalidateClaims, buildAndCacheClaims } from '../../../lib/auth/claimsManager';
 import { readOwnAccount } from '../../../lib/auth/ownAccount.js';
 import { isPlatformAdmin } from '../../../lib/auth/platformAdmins.js';
-import { isActiveMembership } from '../../../lib/auth/workosMemberships.js';
+import { isActiveMembership, listMemberships } from '../../../lib/auth/workosMemberships.js';
+import { ServiceUnavailableError } from '../../../lib/errors/index.js';
+import { logFailure } from '../../../lib/errors/errorLog.js';
 import { getCurrentOrganization } from '../../../lib/session/organizationSession';
 import { addressToKeep } from '../../../lib/users/addresses.js';
-
-let workos;
-const getWorkOS = () => {
-  if (!workos) {
-    workos = new WorkOS(process.env.WORKOS_API_KEY);
-  }
-  return workos;
-};
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'public',
@@ -28,14 +22,14 @@ export default createHandler({
       });
     }
 
-    const workosClient = getWorkOS();
+    const workosClient = signInService();
 
     const workosUser = await readOwnAccount(workosClient, workosUserId, { req, res });
 
     const askedAt = Date.now();
-    const { data: listed } = await workosClient.userManagement.listOrganizationMemberships({
-      userId: workosUserId,
-      limit: 100
+    const listed = await listMemberships(workosClient, workosUserId).catch((error) => {
+      logFailure('The memberships could not be read:', error, req);
+      throw new ServiceUnavailableError();
     });
 
     const dbUser = await prisma.user.findUnique({

@@ -10,7 +10,7 @@ import {
   ProviderUnavailableError
 } from '../../../lib/onboarding/onboardingFlow.js';
 import { signupStep } from '../../../lib/signup/codeStep.js';
-import { signInService } from '../../../lib/signup/provenAddress.js';
+import { signInService } from '../../../lib/auth/signInService.js';
 import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPause.js';
 import { TIMES } from '../../../lib/signup/times.js';
 import { reasonOf } from '../../../lib/users/newUsers.js';

@@ -1,11 +1,9 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { appAddress } from '../../../lib/appAddress.js';
 import { buildClearSessionCookies } from '../../../lib/auth/sessionIdentity.js';
 import { safeReturnPath } from '../../../lib/auth/returnPath.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 const DEFAULT_RETURN_PATH = '/auth/post-logout';
 
@@ -24,7 +22,7 @@ export default createHandler({
       res.setHeader('Set-Cookie', buildClearSessionCookies());
 
       if (sessionId) {
-        const logoutUrl = workos.userManagement.getLogoutUrl({
+        const logoutUrl = signInService().userManagement.getLogoutUrl({
           sessionId: sessionId,
           returnTo: returnTo
         });

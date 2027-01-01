@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCachedClaims } from '../../../lib/auth/claimsCache.js';
 import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
@@ -7,8 +6,7 @@ import { getCurrentOrganization } from '../../../lib/session/organizationSession
 import { UnauthorizedError } from '../../../lib/errors/index.js';
 import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'auth',
@@ -20,7 +18,7 @@ export default createHandler({
       throw new UnauthorizedError('Authentication required');
     }
 
-    const claims = await withSubOrganizations(await getCachedClaims(req, workos));
+    const claims = await withSubOrganizations(await getCachedClaims(req, signInService()));
 
     if (!claims || !claims.organizations || claims.organizations.length === 0) {
       return res.status(200).json({

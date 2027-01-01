@@ -1,4 +1,3 @@
-import { WorkOS } from '@workos-inc/node';
 import { createHandler } from '../../../lib/api/createHandler';
 import { getCachedClaims, invalidateClaimsCache, warmClaimsCache } from '../../../lib/auth/claimsCache.js';
 import { withSubOrganizations } from '../../../lib/auth/claimsBuilder.js';
@@ -11,8 +10,7 @@ import {
 } from '../../../lib/errors/index.js';
 import { isOff } from '../../../lib/organization/organizationState.js';
 import prisma from '../../../lib/prisma.js';
-
-const workos = new WorkOS(process.env.WORKOS_API_KEY);
+import { signInService } from '../../../lib/auth/signInService.js';
 
 export default createHandler({
   scope: 'auth',
@@ -30,7 +28,7 @@ export default createHandler({
       throw new ValidationError('organizationId is required');
     }
 
-    const claims = await withSubOrganizations(await getCachedClaims(req, workos));
+    const claims = await withSubOrganizations(await getCachedClaims(req, signInService()));
 
     if (!claims || !claims.organizations || claims.organizations.length === 0) {
       throw new OrganizationAccessDeniedError('No organization memberships found');
@@ -87,9 +85,9 @@ export default createHandler({
       }
     });
 
-    await setCurrentOrganization(req, res, organizationId, workos);
+    await setCurrentOrganization(req, res, organizationId, signInService());
     await invalidateClaimsCache(workosUserId);
-    await warmClaimsCache(req, workos);
+    await warmClaimsCache(req, signInService());
 
     return res.status(200).json({
       success: true,

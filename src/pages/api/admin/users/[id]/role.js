@@ -77,7 +77,7 @@ export default createHandler({
     } catch (err) {
       logFailure('Error fetching WorkOS memberships:', err, req);
       return res.status(500).json({
-        error: 'Failed to fetch user memberships from WorkOS'
+        error: 'The role could not be changed. Try again in a few minutes.'
       });
     }
 

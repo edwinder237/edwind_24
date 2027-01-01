@@ -1,7 +1,8 @@
 import { createHandler } from '../../../lib/api/createHandler';
 import { appendSetCookie, getVerifiedUserId } from '../../../lib/auth/sessionIdentity.js';
 import { addressIn, checkCode, refuseCode, signupStep } from '../../../lib/signup/codeStep.js';
-import { proveOwnAccount, signInService } from '../../../lib/signup/provenAddress.js';
+import { proveOwnAccount } from '../../../lib/signup/provenAddress.js';
+import { signInService } from '../../../lib/auth/signInService.js';
 import { answerPaused, NEW_SIGNUPS_PAUSED } from '../../../lib/signup/signupPause.js';
 import { clearSignupPass } from '../../../lib/signup/signupPass.js';
 
