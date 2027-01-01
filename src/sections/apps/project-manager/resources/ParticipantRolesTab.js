@@ -45,6 +45,9 @@ import { PlusOutlined } from '@ant-design/icons';
 // A refusal shows the route's own words; with no answer at all, the network sentence, as before
 const saidWhy = (error, general, network) => (typeof error?.status === 'number' ? refusalOf(error, general) : network);
 
+const NO_ROLES = [];
+const BY_TITLE = { id: 'title', desc: false };
+
 function ParticipantRolesTab() {
   const dispatch = useDispatch();
   const [open, setOpen] = useState(false);
@@ -62,7 +65,8 @@ function ParticipantRolesTab() {
   // The roles, asked each time the tab opens and after each saved change. The loader shows until this
   // visit's answer is there, as before; after a saved change the list is replaced when its new answer comes.
   const rolesAnswer = useGetParticipantRolesQuery(undefined, { refetchOnMountOrArgChange: true });
-  const roles = rolesAnswer.data;
+  // The same list and the same sort for every render of the same answer: the table resets only for a new one
+  const roles = useMemo(() => rolesAnswer.data ?? NO_ROLES, [rolesAnswer.data]);
   const loading = useWaitingSinceOpen(rolesAnswer);
   const [createParticipantRole] = useCreateParticipantRoleMutation();
   const [updateParticipantRole] = useUpdateParticipantRoleMutation();
@@ -361,16 +365,18 @@ function ParticipantRolesTab() {
           </Alert>
         )}
 
+        {/* A new answer draws the table anew, as its own resets did when the list changed before */}
         <AppTable
+          key={rolesAnswer.fulfilledTimeStamp ?? 'first'}
           columns={columns}
-          data={roles || []}
+          data={roles}
           handleAdd={handleAdd}
           addButtonText="Add Role"
           showAddButton={false}
           csvFilename="participant-roles-export.csv"
           emptyMessage={loading ? "Loading participant roles..." : "No participant roles available. Click 'Add Role' to create your first role."}
           initialPageSize={25}
-          initialSortBy={{ id: 'title', desc: false }}
+          initialSortBy={BY_TITLE}
         />
       </MainCard>
 

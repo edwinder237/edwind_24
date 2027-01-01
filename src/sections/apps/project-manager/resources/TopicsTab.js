@@ -30,6 +30,9 @@ import { PlusOutlined } from '@ant-design/icons';
 
 // ==============================|| TOPICS TAB ||============================== //
 
+const NO_TOPICS = [];
+const BY_TITLE = { id: 'title', desc: false };
+
 function TopicsTab() {
   const dispatch = useDispatch();
   const [open, setOpen] = useState(false);
@@ -44,7 +47,8 @@ function TopicsTab() {
 
   // The topics, asked each time the tab opens and after each saved change, with the loader each time, as before
   const topicsAnswer = useGetTopicsQuery(undefined, { refetchOnMountOrArgChange: true });
-  const topics = topicsAnswer.data;
+  // The same list and the same sort for every render of the same answer: the table resets only for a new one
+  const topics = useMemo(() => topicsAnswer.data ?? NO_TOPICS, [topicsAnswer.data]);
   const loading = topicsAnswer.isFetching || topicsAnswer.isUninitialized;
   const [createTopic] = useCreateTopicMutation();
   const [updateTopic] = useUpdateTopicMutation();
@@ -322,14 +326,14 @@ function TopicsTab() {
 
         <AppTable
           columns={columns}
-          data={topics || []}
+          data={topics}
           handleAdd={handleAdd}
           addButtonText="Add Topic"
           showAddButton={false}
           csvFilename="topics-export.csv"
           emptyMessage={loading ? "Loading topics..." : "No topics available. Click 'Add Topic' to create your first topic."}
           initialPageSize={25}
-          initialSortBy={{ id: 'title', desc: false }}
+          initialSortBy={BY_TITLE}
         />
       </MainCard>
 
