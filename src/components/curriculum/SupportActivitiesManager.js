@@ -41,7 +41,8 @@ import { useDispatch } from 'react-redux';
 import { openSnackbar } from 'store/reducers/snackbar';
 import MainCard from 'components/MainCard';
 
-const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
+/** @param {(activities: Array) => void} onRead - Hears the list each time it was read: at the start and after a change */
+const SupportActivitiesManager = ({ curriculumId, curriculumTitle, onRead }) => {
   const dispatch = useDispatch();
   const [supportActivities, setSupportActivities] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -85,6 +86,7 @@ const SupportActivitiesManager = ({ curriculumId, curriculumTitle }) => {
       
       if (result.success) {
         setSupportActivities(result.supportActivities || []);
+        onRead(result.supportActivities || []);
       } else {
         throw new Error(result.message || 'Failed to fetch support activities');
       }

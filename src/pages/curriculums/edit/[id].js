@@ -1187,6 +1187,7 @@ const CurriculumEditPage = () => {
               <SupportActivitiesManager
                 curriculumId={curriculum.id}
                 curriculumTitle={curriculum.title}
+                onRead={(supportActivities) => setCurriculum((shown) => ({ ...shown, supportActivities }))}
               />
             </TabPanel>
 
