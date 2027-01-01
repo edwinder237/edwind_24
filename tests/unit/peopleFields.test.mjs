@@ -144,6 +144,7 @@ test('a refusal of the database says which of the two is taken', async () => {
   for (const [target, says] of [[['email', 'sub_organization'], EMAIL], [['externalId', 'trainingRecipientId'], EXTERNAL]]) {
     store.db.participants.create = async () => { throw taken(...target); };
     store.db.participants.update = store.db.participants.create;
+    store.db.participants.createMany = store.db.participants.create;
     assert.deepEqual(await refused('add', add()), [409, says]);
     assert.deepEqual(await refused('change', { participantId: `p-${ANN}`, updates: { lastName: 'Other' } }), [400, says]);
     const { data } = await done('importing', { projectId: 10, participants: [{ firstName: 'A', lastName: 'B', email: 'x@example.test' }] });

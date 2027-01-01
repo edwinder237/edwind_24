@@ -52,6 +52,12 @@ async function importPeople(participants, prepare = () => {}) {
   return body.data;
 }
 
+/** The database refuses every list with such a row in it, as a whole */
+function refuseMany(table, isRefused, error) {
+  const { createMany } = store.db[table];
+  store.db[table].createMany = async (args) => { if (args.data.some(isRefused)) throw error; return createMany(args); };
+}
+
 test('one person, with a role of the project: saved with it', async () => {
   for (const roleId of [LEARNER, String(LEARNER)]) {
     assert.equal((await addOne(roleId)).statusCode, 200);
@@ -98,22 +104,51 @@ test('an import: nothing is said for an empty role column, or for a person who i
   assert.equal(saved('known').roleId, LEARNER);
 });
 
-test('an import: each person is saved alone, so that a refused row undoes nobody else', async () => {
+test('an import: everybody is saved together, and a refused row undoes nobody else', async () => {
   let steps;
   const { imported, errors, withoutRole, summary } = await importPeople([person('ann'), person('bob', 'Trainer'), person('cat')], () => {
-    const { create } = store.db.participants;
-    store.db.participants.create = async (args) => {
-      if (args.data.firstName === 'bob') throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
-      return create(args);
-    };
+    refuseMany('participants', ({ firstName }) => firstName === 'bob', Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
     steps = stepsOfTransactions(store.db);
   });
-  assert.equal(steps.length, 3);
+  assert.equal(steps.length, 5, 'all three; ann and bob, ann, bob; cat');
   assert.deepEqual(imported.map(({ firstName }) => firstName), ['ann', 'cat']);
   assert.deepEqual(errors.map(({ email }) => email), ['bob@example.test']);
   assert.deepEqual(withoutRole, []); // who was not imported has no role to talk about
   assert.deepEqual([summary.total, summary.successful, summary.failed], [3, 2, 1]);
   assert.deepEqual([!!saved('ann'), !!saved('bob'), !!saved('cat')], [true, false, true]);
+});
+
+test('an import: the questions to the database don\'t become more with the people', async () => {
+  const asked = async (file, prepare = () => {}) => {
+    let count = 0;
+    const answer = await importPeople(file, () => {
+      prepare();
+      for (const table of Object.keys(store.tables)) {
+        for (const [name, ask] of Object.entries(store.db[table])) if (typeof ask === 'function') store.db[table][name] = (...args) => { count += 1; return ask(...args); };
+      }
+    });
+    return [count, answer.summary.successful, answer.summary.failed];
+  };
+  const login = (name) => ({ toolAccess: { tool: 'T', username: name, accessCode: 'c' } });
+  const file = (length) => Array.from({ length }, (_, index) => person(`q${index}`, 'Learner', { ...login(`q${index}`), externalId: `X-${index}`, tag: 'A' }));
+  const [few] = await asked(file(2));
+  assert.ok(few < 30, `${few}`);
+  assert.deepEqual(await asked(file(50)), [few, 50, 0]);
+  // Who can't be saved with the others is known before, and the others aren't tried again
+  const clash = (at) => file(50).map((one, index) => (index === at ? { ...one, externalId: 'X-0' } : one));
+  const [oneMore, ...saves] = await asked(clash(20));
+  assert.deepEqual(saves, [49, 1]);
+  assert.ok(oneMore < few + 10, `${oneMore} instead of ${few}`);
+  const isTaken = () => { Object.assign(store.tables.participants[0], { externalId: 'X-20', trainingRecipientId: 7 }); };
+  assert.deepEqual(await asked(file(50), isTaken), [oneMore, 49, 1]);
+  const isDeleted = () => { Object.assign(store.tables.participants[0], { email: 'q20@example.test', deletedAt: new Date() }); };
+  assert.deepEqual(await asked(file(50), isDeleted), [oneMore, 49, 1]);
+  const [twice] = await asked([...file(49), person('q0')]);
+  assert.ok(twice < few + 10, `${twice} with one of them twice`);
+  // All of them are here already, with the external ID that the file has
+  const areHere = () => { store.tables.participants.push(...file(50).map(({ toolAccess, roleId, ...one }, index) => ({ ...one, id: `here-${index}`, sub_organization: 1, trainingRecipientId: 7, roleId: LEARNER }))); };
+  const [again, ...kept] = await asked(file(50), areHere);
+  assert.deepEqual([kept, again <= few], [[50, 0], true], `${again}`);
 });
 
 test('an import of the same file again adds nobody twice', async () => {
@@ -242,8 +277,7 @@ test('an import: somebody who was taken out of the project is in it again, once'
 test('an import: when a tool login can not be saved, that person is not either, and it says so', async () => {
   const login = (name) => ({ toolAccess: { tool: 'T', username: name, accessCode: 'c' } });
   const { imported, errors } = await importPeople(['ann', 'bob', 'cat'].map((name) => person(name, 'Learner', login(name))), () => {
-    const { create } = store.db.toolAccesses;
-    store.db.toolAccesses.create = async (args) => { if (args.data.username === 'bob') throw new Error('refused'); return create(args); };
+    refuseMany('toolAccesses', ({ username }) => username === 'bob', new Error('refused'));
   });
   assert.deepEqual([imported.map(({ firstName }) => firstName), errors.map(({ email }) => email)], [['ann', 'cat'], ['bob@example.test']]);
   assert.deepEqual([saved('bob'), store.tables.project_participants.length, store.tables.toolAccesses.length], [undefined, 2, 2]);

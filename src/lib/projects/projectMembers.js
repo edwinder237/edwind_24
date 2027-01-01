@@ -486,6 +486,30 @@ export async function enrol(tx, project, participantId) {
 }
 
 /**
+ * Puts several people in a project, each as `enrol` does.
+ *
+ * @param {Object} tx
+ * @param {{ id: number, trainingRecipientId: number }} project - Found inside the signed-in organization
+ * @param {string[]} participantIds - The same, each once
+ */
+export async function enrolAll(tx, project, participantIds) {
+  const enrolled = await tx.project_participants.findMany({
+    where: { projectId: project.id, participantId: { in: participantIds } },
+    select: { id: true, participantId: true, status: true }
+  });
+  const data = { status: 'active', trainingRecipientId: project.trainingRecipientId };
+
+  const again = enrolled.filter(({ status }) => status !== 'active').map(({ id }) => id);
+  if (again.length > 0) await tx.project_participants.updateMany({ where: { id: { in: again } }, data });
+
+  const already = new Set(enrolled.map(({ participantId }) => participantId));
+  const joining = participantIds.filter((participantId) => !already.has(participantId));
+  if (joining.length > 0) {
+    await tx.project_participants.createMany({ data: joining.map((participantId) => ({ projectId: project.id, participantId, ...data })) });
+  }
+}
+
+/**
  * Enrols people the organization already holds into one of its projects.
  * People already enrolled are left alone, or made active again if they were
  * not. Ids that are not people of this organization are counted and skipped.

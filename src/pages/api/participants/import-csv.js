@@ -11,14 +11,11 @@ import { anyRecord, id, listOf, readFields } from '../../../lib/api/accepts.js';
 import { enforceResourceLimit } from '../../../lib/features/subscriptionService';
 import { RESOURCES } from '../../../lib/features/featureAccess';
 import { countNewPlaces } from '../../../lib/participants/newPlaces.js';
+import { importPeople } from '../../../lib/participants/importPeople.js';
 import { PEOPLE_PER_REQUEST } from '../../../lib/participants/peoplePerRequest.js';
-import { IMPORTED_PERSON, saidOtherwise, takenText } from '../../../lib/participants/personFields.js';
-import { enrol } from '../../../lib/projects/projectMembers';
+import { IMPORTED_PERSON, takenText } from '../../../lib/participants/personFields.js';
 import { ValidationError, NotFoundError } from '../../../lib/errors/index.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
-
-// What the import window sends for a row whose role column is empty
-const NO_ROLE_GIVEN = 'participant';
 
 export default createHandler({
   scope: 'org',
@@ -76,111 +73,39 @@ export default createHandler({
       return (roles.find(({ id }) => id === Number(given)) ?? roles.find((role) => role.title.toLowerCase() === title))?.id ?? null;
     };
 
-    // Each person is saved, or refused, alone: a row that the database refuses undoes only itself
-    for (const { sent, says, person } of rows) {
+    const outcomes = await importPeople(req.db, { project, roleFor, rows: rows.filter(({ person }) => person) });
+    for (const row of rows) {
+      const { sent, says, person } = row;
       if (says) {
         errors.push({ email: sent.email, error: `${says}.` });
         continue;
       }
-      try {
-        const { participant, isNew, roleNotFound, notTaken } = await req.db.$transaction(async (db) => {
-          // Check if participant with this email already exists IN THIS SUB-ORGANIZATION
-          const existingParticipant = await db.participants.findFirst({
-            where: { email: person.email, sub_organization: project.sub_organizationId }
-          });
-
-          const { toolAccess, roleId: givenRole, ...details } = person;
-          let participant = existingParticipant;
-          const isRoleGiven = Boolean(givenRole) && givenRole !== NO_ROLE_GIVEN;
-          let roleNotFound = false;
-          let notTaken = [];
-
-          if (existingParticipant) {
-            // Use existing participant, but update tag if provided
-            if (person.tag) await db.participants.update({ where: { id: participant.id }, data: { tag: person.tag } });
-            notTaken = saidOtherwise(person, existingParticipant);
-            if (isRoleGiven && roleFor(givenRole) !== existingParticipant.roleId) notTaken.push('role');
-          } else {
-            const roleId = givenRole ? roleFor(givenRole) : null;
-            roleNotFound = !roleId && isRoleGiven;
-
-            // Create new participant
-            participant = await db.participants.create({
-              data: {
-                ...details,
-                tag: person.tag ?? null,
-                roleId,
-                participantType: person.participantType ?? 'student',
-                participantStatus: person.participantStatus ?? 'active',
-                profilePrefs: {},
-                credentials: {},
-                trainingRecipientId: project.trainingRecipientId,
-                sub_organization: project.sub_organizationId, // Use project's sub-organization
-                createdBy: 'csv-import',
-                updatedby: 'csv-import',
-              }
-            });
-          }
-
-          // Their tool login. When it can't be saved, the person isn't either, and the answer says so
-          if (toolAccess?.tool && toolAccess.username && toolAccess.accessCode) {
-            // Check if tool access already exists for this participant and tool
-            const existingToolAccess = await db.toolAccesses.findFirst({
-              where: {
-                participantId: participant.id,
-                tool: toolAccess.tool,
-                username: toolAccess.username
-              }
-            });
-
-            if (!existingToolAccess) {
-              await db.toolAccesses.create({
-                data: {
-                  tool: toolAccess.tool,
-                  toolType: toolAccess.toolType || toolAccess.tool.toLowerCase(),
-                  toolUrl: toolAccess.toolUrl || null,
-                  toolDescription: toolAccess.toolDescription || null,
-                  username: toolAccess.username,
-                  accessCode: toolAccess.accessCode,
-                  participantId: participant.id,
-                  isActive: true,
-                  createdBy: 'csv-import',
-                  updatedBy: 'csv-import'
-                }
-              });
-            }
-          }
-
-          await enrol(db, project, participant.id);
-          return { participant, isNew: !existingParticipant, roleNotFound, notTaken };
-        }, {
-          timeout: 30000, // 30 second timeout per person
-        });
-
-        createdParticipants.push({
-          id: participant.id,
-          email: participant.email,
-          firstName: participant.firstName,
-          lastName: participant.lastName,
-          status: isNew ? 'created' : 'existing'
-        });
-        if (roleNotFound) {
-          withoutRole.push({
-            email: sent.email,
-            error: `Imported without a role: this project has no role "${person.roleId}".`
-          });
-        }
-        if (notTaken.length > 0) {
-          alreadyHere.push({
-            email: sent.email,
-            error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
-          });
-        }
-      } catch (error) {
+      const { error, participant, isNew, roleNotFound, notTaken } = outcomes.get(row);
+      if (error) {
         logFailure('Error processing participant:', error, req);
         errors.push({
           email: sent.email,
           error: takenText(error) ?? 'This person could not be imported. Check the row and try again.'
+        });
+        continue;
+      }
+      createdParticipants.push({
+        id: participant.id,
+        email: participant.email,
+        firstName: participant.firstName,
+        lastName: participant.lastName,
+        status: isNew ? 'created' : 'existing'
+      });
+      if (roleNotFound) {
+        withoutRole.push({
+          email: sent.email,
+          error: `Imported without a role: this project has no role "${person.roleId}".`
+        });
+      }
+      if (notTaken.length > 0) {
+        alreadyHere.push({
+          email: sent.email,
+          error: `Was here already, and stays as they are. Not taken from the file: ${notTaken.join(', ')}.`
         });
       }
     }
