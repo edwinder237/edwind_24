@@ -27,10 +27,9 @@ import {
 import { CloseOutlined, UploadOutlined, FileTextOutlined, DownOutlined } from '@ant-design/icons';
 import MainCard from 'components/MainCard';
 import axios from 'utils/axios';
+import { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } from 'lib/participants/loginFile';
 import { uploadLoginsInParts } from 'store/commands/uploadLoginsInParts';
 import * as XLSX from 'xlsx';
-
-const requiredCredentialFields = ['email', 'toolId', 'username', 'accessCode'];
 
 const BulkCredentialUploadDialog = ({
   open,
@@ -108,7 +107,7 @@ const BulkCredentialUploadDialog = ({
     const errors = [];
 
     // Check required headers
-    const missingHeaders = requiredCredentialFields.filter(field => !headers.includes(field));
+    const missingHeaders = REQUIRED_LOGIN_COLUMNS.filter(field => !headers.includes(field));
     if (missingHeaders.length > 0) {
       errors.push(`Missing required columns: ${missingHeaders.join(', ')}`);
     }
@@ -116,7 +115,7 @@ const BulkCredentialUploadDialog = ({
     // Validate each row
     rows.forEach((row) => {
       // Check required fields
-      requiredCredentialFields.forEach(field => {
+      REQUIRED_LOGIN_COLUMNS.forEach(field => {
         if (!row[field] || String(row[field]).trim() === '') {
           errors.push(`Row ${row._rowIndex}: Missing required field '${field}'`);
         }
@@ -234,7 +233,6 @@ const BulkCredentialUploadDialog = ({
     const wb = XLSX.utils.book_new();
 
     // Sheet 1: Credentials template pre-populated with participant data
-    const headers = ['email', 'externalId', 'firstName', 'lastName', 'toolId', 'username', 'accessCode'];
     const rows = participants.map(p => [
       p.participant?.email || '',
       p.participant?.externalId || '',
@@ -242,7 +240,7 @@ const BulkCredentialUploadDialog = ({
       p.participant?.lastName || '',
       '', '', '' // Empty credential columns for user to fill
     ]);
-    const sheetData = [headers, ...rows];
+    const sheetData = [LOGIN_COLUMNS, ...rows];
     const ws = XLSX.utils.aoa_to_sheet(sheetData);
     ws['!cols'] = [
       { wch: 30 }, // email
@@ -256,22 +254,7 @@ const BulkCredentialUploadDialog = ({
     XLSX.utils.book_append_sheet(wb, ws, 'credentials_template');
 
     // Sheet 2: Instructions
-    const instrData = [
-      ['Bulk Credential Upload Instructions'],
-      [''],
-      ['Required columns: email, toolId, username, accessCode'],
-      ['Optional columns: externalId'],
-      ['Reference columns (pre-filled): firstName, lastName'],
-      [''],
-      ['Notes:'],
-      ['- email must match an existing participant in the project'],
-      ['- toolId must match an ID from the "Tool Templates" sheet'],
-      ['- Each row creates one tool access record'],
-      ['- A participant can have multiple rows for multiple tools (duplicate the row)'],
-      ['- Duplicates (same tool + username for same participant) will be skipped'],
-      ['- If email is missing, externalId will be used as a fallback match key'],
-    ];
-    const instrSheet = XLSX.utils.aoa_to_sheet(instrData);
+    const instrSheet = XLSX.utils.aoa_to_sheet(LOGIN_INSTRUCTIONS.map((line) => [line]));
     instrSheet['!cols'] = [{ wch: 80 }];
     XLSX.utils.book_append_sheet(wb, instrSheet, 'Instructions');
 
@@ -461,7 +444,7 @@ const BulkCredentialUploadDialog = ({
                           <TableCell key={header}>
                             <Stack direction="row" alignItems="center" spacing={1}>
                               <Typography variant="body2">{header}</Typography>
-                              {requiredCredentialFields.includes(header) && (
+                              {REQUIRED_LOGIN_COLUMNS.includes(header) && (
                                 <Chip label="Required" size="small" color="primary" />
                               )}
                             </Stack>

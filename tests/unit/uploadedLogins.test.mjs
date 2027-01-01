@@ -15,6 +15,7 @@ register('../helpers/routeLoader.mjs', import.meta.url);
 const load = async (name) => (await import(`../../src/pages/api/participants/${name}.js`)).default;
 const [upload, check, eventPeople] = [await load('bulk-upload-credentials'), await load('check-training-recipient'), await load('fetch-event-participants-with-tools')];
 const { uploadLoginsInParts } = await import('../../src/store/commands/uploadLoginsInParts.js');
+const { LOGIN_COLUMNS, LOGIN_INSTRUCTIONS, REQUIRED_LOGIN_COLUMNS } = await import('../../src/lib/participants/loginFile.js');
 
 let store;
 useAsSharedClient(() => store);
@@ -167,4 +168,15 @@ test('the people of an event with their logins: the event by its number, and onl
   for (const eventId of [1951, '1951']) assert.equal((await ask(eventId)).statusCode, 200);
   for (const eventId of [undefined, null, '', '1951x', [1951], { gt: 0 }]) assert.equal((await ask(eventId)).statusCode, 400, inspect(eventId));
   assert.equal((await ask(7001951).catch((error) => error)).statusCode, 404);
+});
+
+test('the instructions in the file say what the window asks for: a row needs an email', () => {
+  const columns = (start) => LOGIN_INSTRUCTIONS.find((line) => line.startsWith(start)).split(': ')[1].split(', ');
+  assert.deepEqual(columns('Required columns'), ['email', 'toolId', 'username', 'accessCode']);
+  assert.deepEqual(columns('Required columns'), REQUIRED_LOGIN_COLUMNS);
+  assert.deepEqual(columns('Reference columns'), ['externalId', 'firstName', 'lastName']);
+  assert.deepEqual(REQUIRED_LOGIN_COLUMNS.filter((column) => !LOGIN_COLUMNS.includes(column)), [], 'the template has them all');
+  const notes = LOGIN_INSTRUCTIONS.filter((line) => line.startsWith('- '));
+  assert.ok(notes.some((line) => /Every row needs an email/.test(line)));
+  assert.deepEqual(notes.filter((line) => /externalId/.test(line)), [], 'nothing is matched by it');
 });
