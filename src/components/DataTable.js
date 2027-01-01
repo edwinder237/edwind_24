@@ -36,6 +36,7 @@ import {
   CSVExport,
   EmptyTable
 } from 'components/third-party/ReactTable';
+import { csvHeadersOf, csvRowsOf } from 'utils/csvExport';
 import {
   renderFilterTypes,
   GlobalFilter,
@@ -245,15 +246,7 @@ function ReactTableCore({
   );
 
   // CSV Export headers - use provided or generate from columns
-  const headers = useMemo(() => {
-    if (csvHeaders.length > 0) return csvHeaders;
-    return columns
-      .filter(col => col.accessor && !hiddenColumns.includes(col.accessor))
-      .map(col => ({
-        label: typeof col.Header === 'string' ? col.Header : col.accessor,
-        key: col.accessor
-      }));
-  }, [columns, csvHeaders, hiddenColumns]);
+  const headers = useMemo(() => (csvHeaders.length > 0 ? csvHeaders : csvHeadersOf(columns, hiddenColumns)), [columns, csvHeaders, hiddenColumns]);
 
   return (
     <>
@@ -275,11 +268,12 @@ function ReactTableCore({
           />
           <Stack direction="row" spacing={1} alignItems="center">
             <CSVExport
-              data={
+              data={csvRowsOf(
+                columns,
                 selectedFlatRows.length > 0
                   ? selectedFlatRows.map((d) => d.original).filter((d) => d !== undefined)
                   : data
-              }
+              )}
               filename={csvFilename}
               headers={headers}
             />
