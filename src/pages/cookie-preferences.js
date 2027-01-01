@@ -8,6 +8,7 @@ import {
   Switch,
   FormControlLabel,
   Button,
+  Link,
   Divider,
   Accordion,
   AccordionSummary,
@@ -21,6 +22,7 @@ import {
 import { ExpandMore, Cookie, Analytics, Campaign, Settings } from '@mui/icons-material';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
 import LegalLink from 'components/LegalLink';
+import { SUPPORT_EMAIL } from 'lib/constants';
 import Layout from 'layout';
 
 const CookiePreferencesPage = () => {
@@ -200,14 +202,10 @@ const CookiePreferencesPage = () => {
           
           <Typography variant="body1" sx={{ mb: 2 }}>
             <strong>Contact:</strong> If you have questions about our cookie policy or data 
-            practices, please contact us through our{' '}
-            <Button 
-              variant="text" 
-              href="#contact" 
-              sx={{ p: 0, textTransform: 'none', verticalAlign: 'baseline' }}
-            >
-              contact page
-            </Button>.
+            practices, please contact us at{' '}
+            <Link href={`mailto:${SUPPORT_EMAIL}`} underline="hover">
+              {SUPPORT_EMAIL}
+            </Link>.
           </Typography>
 
           <Divider sx={{ my: 2 }} />

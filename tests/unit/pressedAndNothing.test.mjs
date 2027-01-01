@@ -16,11 +16,11 @@ const buttons = () => [...shown('Button'), ...shown('IconButton'), ...shown('Too
 const signIn = async () => (await load('store/index.js')).store.dispatch({ type: 'user/fetchUser/fulfilled', payload: { id: 1, email: 'somebody@made-up.test', role: 'owner', isPlatformAdmin: true } });
 
 test('a link with an address in the code leads to a page that exists', () => {
-  // _document.js names pictures; no page shows the mega menu
+  // _document.js names pictures; no page shows the mega menu. "#contact" alone is for the parts of the public page
   const files = globSync('src/**/*.js').filter((file) => !/^src\/(pages\/api|lib)\/|_document\.js|MegaMenuSection\.js/.test(file));
   const pages = globSync('src/pages/**/*.js').map((file) => new RegExp(`^${file.slice('src/pages'.length).replace(/(\/index)?\.js$/, '').replace(/\[[^\]]+\]/g, '[^/]+')}/?$`));
-  const leads = (address) => address !== '#' && (!/^\/(?!\/|api\/)/.test(address) || pages.some((page) => page.test(address.split(/[?#]/)[0])));
-  const lost = files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\b(?:href|to)="([^"]*)"/g)].filter(([, address]) => !leads(address)).map(([, address]) => `${file}: ${address}`));
+  const leads = (address, file) => (!address.startsWith('#') || (address !== '#' && /^src\/layout\/(Header|FooterBlock)\.js$/.test(file))) && (!/^\/(?!\/|api\/)/.test(address) || pages.some((page) => page.test(address.split(/[?#]/)[0])));
+  const lost = files.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/\b(?:href|to)="([^"]*)"/g)].filter(([, address]) => !leads(address, file)).map(([, address]) => `${file}: ${address}`));
   assert.deepEqual(lost, []);
 });
 
