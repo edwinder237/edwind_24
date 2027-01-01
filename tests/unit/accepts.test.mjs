@@ -82,12 +82,16 @@ for (const [name, [kind, fits, refused]] of Object.entries(KINDS)) {
 test('a list in the address, as axios writes it: with brackets behind its name', async () => {
   const query = { courses: optional(listOf('The courses', id('a course'), { inAddress: true }), { empty: [] }), name: optional(text('The name')) };
   for (const [sent, read] of [[{ 'courses[]': ['3', '4'] }, { courses: [3, 4] }], [{ 'courses[]': '3' }, { courses: [3] }], [{ courses: '3' }, { courses: [3] }], [{ 'courses[]': '', 'name[]': 'x' }, { courses: [], name: 'x' }], [{}, {}],
-    // The page's own address says the name, and somebody adds one with brackets to it: the page's own counts, whichever comes first
-    [{ name: 'x', 'name[]': 'y' }, { name: 'x' }], [{ 'name[]': 'y', name: 'x' }, { name: 'x' }]]) {
+    [{ 'other[]': 'y', other: 'x' }, {}]]) {
     const req = { method: 'GET', query: sent };
     readRequest({ query }, req);
     assert.deepEqual({ ...req.query }, read, JSON.stringify(sent));
   }
+  // In both ways, whichever comes first and whatever is in them: an empty one would hide what the other one asks for
+  for (const sent of [{ courses: '', 'courses[]': '5' }, { 'courses[]': ['5'], courses: undefined }, { courses: '5', 'courses[]': '5' }]) {
+    assert.throws(() => readRequest({ query }, { method: 'GET', query: sent }), { statusCode: 400, message: 'The courses is there twice' }, JSON.stringify(sent));
+  }
+  assert.throws(() => readRequest({ query }, { method: 'GET', query: { name: 'x', 'name[]': 'y' } }), { details: { fields: { name: 'The name is there twice' } } });
 });
 
 test('none of them, on purpose: null only', async () => {

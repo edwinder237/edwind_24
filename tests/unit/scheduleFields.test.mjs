@@ -169,16 +169,16 @@ test('invitations that can\'t be made say why', async () => {
 });
 
 const CHOSEN = { projectId: 10, eventId: 101, projectTitle: 'Of the screen', includeMeetingLink: true, participantIds: ['p-Ben'] };
-test('invitations from the card of a session go to those who were chosen, and without a choice to everybody of it', async () => {
+test('invitations from the card of a session go to those who were chosen, and without a list to everybody of it', async () => {
   assert.equal((await send('send-calendar-invites-batch', CHOSEN))[0], 200);
   assert.deepEqual(gotOne(), ['ben@one.test']);
-  for (const participantIds of [undefined, null, []]) {
-    mails = [];
-    assert.equal((await send('send-calendar-invites-batch', { ...CHOSEN, projectId: undefined, participantIds }))[0], 200);
-    assert.deepEqual(gotOne(), ['ann@one.test', 'ben@one.test'], String(participantIds));
-  }
   mails = [];
+  assert.equal((await send('send-calendar-invites-batch', { ...CHOSEN, projectId: undefined, participantIds: undefined }))[0], 200);
+  assert.deepEqual(gotOne(), ['ann@one.test', 'ben@one.test']);
+  mails = [];
+  // An empty list is nobody, and not everybody. The window can't send one: its button is off then
   await refuses('send-calendar-invites-batch', CHOSEN, [
+    [{ participantIds: [] }, 'Nobody was chosen'], [{ participantIds: null }, 'Nobody was chosen'],
     [{ eventId: undefined }, { eventId: 'The session\'s number is missing' }],
     [{ eventId: 'temp-1' }, { eventId: 'The session\'s number isn\'t a number' }],
     [{ participantIds: 'p-Ben' }, { participantIds: 'The list of people can\'t be read' }],

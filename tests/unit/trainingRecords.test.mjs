@@ -244,6 +244,10 @@ test('a number or a date that is none is refused', async () => {
   for (const query of [{ page: '0' }, { page: 'x' }, { limit: '-1' }, { projectId: '1301x' }, { courses: ['1701', 'x'] }, { assessments: 'x' }, { startDate: 'x' }, { endDate: 'x' }, { sortBy: 'x' }, { sortBy: 'attendee' }, { sortBy: 'score', sortOrder: 'x' }, { status: 'Nonsense' }, { participants: ['own-person', 'a b'] }, { endDate: '2027-02-30' }, { page: String(2 ** 31) }]) {
     await assert.rejects(ask(query), { statusCode: 400 }, JSON.stringify(query));
   }
+  // A filter that is there twice isn't left out: the report would be about everything
+  for (const query of [{ projects: '', 'projects[]': '1301' }, { 'projects[]': '1301', projects: '1301' }]) {
+    for (const answer of [ask, summary]) await assert.rejects(answer(query), { statusCode: 400, message: /is there twice$/ }, JSON.stringify(query));
+  }
   for (const query of [{ groupBy: 'x' }, { groupBy: 'toString' }, { groupBy: ['courses', 'roles'] }, { courses: 'x' }]) {
     await assert.rejects(summary(query), { statusCode: 400 }, JSON.stringify(query));
   }

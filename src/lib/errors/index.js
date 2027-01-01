@@ -91,6 +91,16 @@ export class ConflictError extends AppError {
 }
 
 /**
+ * For the `catch` of a write: what it makes is there already, because somebody made it at the same moment.
+ * Every other failure stays what it is.
+ * @param {string} says - The answer, in words a person may read
+ */
+export const madeMeanwhile = (says) => (error) => {
+  if (error?.code === 'P2002') throw new ConflictError(says);
+  throw error;
+};
+
+/**
  * 500 Internal Server Error
  * Unexpected server error
  */

@@ -1,4 +1,5 @@
 import { id, key, listOf, optional, yesNo } from '../../../lib/api/accepts.js';
+import { ValidationError } from '../../../lib/errors/index.js';
 import { createHandler } from '../../../lib/api/createHandler';
 import prisma from '../../../lib/prisma';
 import { EVENT_NAMES, withOwnNames } from '../../../lib/projects/projectAnswer';
@@ -30,14 +31,17 @@ export default createHandler({
       body: {
         eventId: id('The session\'s number'),
         projectId: optional(id('The project\'s number')),
-        // Who of the session gets one. Nobody named: everybody
+        // Who of the session gets one. Without a list: everybody
         participantIds: optional(listOf('The list of people', key('a person\'s number'), { max: MAX_PEOPLE_PER_REQUEST }), { empty: [] }),
         includeMeetingLink: optional(yesNo('Whether the meeting link is in it')),
       },
     },
   },
   POST: async (req, res) => {
-    const { projectId, eventId, includeMeetingLink = true, participantIds = [] } = req.body;
+    const { projectId, eventId, includeMeetingLink = true, participantIds } = req.body;
+
+    // An empty list is nobody, and never everybody
+    if (participantIds?.length === 0) throw new ValidationError('Nobody was chosen');
 
     // The event is looked up inside the signed-in organization only, with its attendees.
     // When the request names a project, the event must belong to it.
@@ -120,11 +124,11 @@ export default createHandler({
     const organizerName = instructorName || project?.sub_organization?.title || 'EDBAHN Training';
     const finalProjectTitle = project?.title || 'Training Project';
 
-    // Filter attendees if participantIds is provided
+    // Only those who were chosen
     let attendeesToSend = event.event_attendees;
     const invalidEmailRecipients = [];
 
-    if (participantIds.length > 0) {
+    if (participantIds) {
       attendeesToSend = event.event_attendees.filter(attendee => participantIds.includes(attendee.enrollee?.participant?.id));
     }
 
