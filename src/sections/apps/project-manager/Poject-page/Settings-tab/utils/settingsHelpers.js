@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from './constants';
-import { readDay } from 'utils/days';
+import { dayKeyOf, dayToSave, readDay } from 'utils/days';
 
 /**
  * Creates initial settings state from projectSettings
@@ -41,13 +41,9 @@ export const hasSettingsChanged = (currentState, originalSettings) => {
 
   const original = createInitialState(originalSettings);
   
-  // Compare dates
-  const currentStartTime = currentState.startDate?.getTime();
-  const originalStartTime = original.startDate?.getTime();
-  const currentEndTime = currentState.endDate?.getTime();
-  const originalEndTime = original.endDate?.getTime();
-  
-  if (currentStartTime !== originalStartTime || currentEndTime !== originalEndTime) {
+  // Compare dates, as days: the time in them means nothing
+  const isOtherDay = (field) => dayKeyOf(currentState[field] ?? NaN) !== dayKeyOf(original[field] ?? NaN);
+  if (isOtherDay('startDate') || isOtherDay('endDate')) {
     return true;
   }
 
@@ -64,12 +60,13 @@ export const hasSettingsChanged = (currentState, originalSettings) => {
 /**
  * Prepares settings data for API submission
  * @param {Object} state - Current form state
+ * @param {Object} [originalSettings] - Project settings the form was filled in with
  * @returns {Object} Settings data ready for API
  */
-export const prepareSettingsForSubmission = (state) => {
+export const prepareSettingsForSubmission = (state, originalSettings) => {
   return {
-    startDate: state.startDate?.toISOString() || null,
-    endDate: state.endDate?.toISOString() || null,
+    startDate: dayToSave(state.startDate, originalSettings?.startDate),
+    endDate: dayToSave(state.endDate, originalSettings?.endDate),
     startOfDayTime: state.startOfDayTime,
     endOfDayTime: state.endOfDayTime,
     lunchTime: state.lunchTime,

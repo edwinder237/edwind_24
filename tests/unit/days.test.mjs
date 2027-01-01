@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { zonedTimeToUtc } from 'date-fns-tz';
-import { dayKeyOf, readDay } from '../../src/utils/days.js';
+import { dayKeyOf, dayToSave, readDay } from '../../src/utils/days.js';
 import { countProjectDays } from '../../src/utils/projectDays.js';
+import { projectClock } from '../../src/lib/projects/projectClock.js';
 import { groupEventsByDay } from '../../src/sections/apps/project-manager/Poject-page/Agenda-tab/utils/eventsByDay.js';
 
 const CLOCKS = ['America/Toronto', 'America/Vancouver', 'Europe/London', 'Europe/Paris', 'Pacific/Auckland'];
@@ -62,6 +63,49 @@ for (const clock of CLOCKS) {
     assert.equal(countProjectDays('2026-12-31', '2027-01-02T00:00:00.000Z'), 3);
   }));
 }
+
+// What the server makes of it, and sends again
+const saved = (sent) => new Date(sent).toISOString();
+
+for (const clock of CLOCKS) {
+  test(`${clock}: a form that is saved without a change leaves the day as it was`, () => onClock(clock, () => {
+    for (const day of DAYS) {
+      const kept = [`${day}T00:00:00.000Z`, `${day}T14:07:31.250Z`, ...CLOCKS.map((other) => zonedTimeToUtc(`${day}T00:00:00`, other).toISOString())];
+      for (const before of kept) {
+        const after = saved(dayToSave(readDay(before), before));
+        assert.equal(after, before);
+        assert.equal(saved(dayToSave(readDay(after), after)), before);
+      }
+    }
+  }));
+
+  test(`${clock}: a day that is chosen is that day for everybody`, () => onClock(clock, () => {
+    for (const day of DAYS) {
+      const [year, month, date] = day.split('-').map(Number);
+      // The calendar gives midnight, or keeps the time that the day before it had
+      for (const time of [[0], [9], [23, 59]]) {
+        const chosen = new Date(year, month - 1, date, ...time);
+        for (const before of [undefined, null, '2025-06-15T00:00:00.000Z', '2025-06-14T22:00:00.000Z']) {
+          const sent = dayToSave(chosen, before);
+          assert.equal(sent, day);
+        }
+      }
+      assert.equal(dayKeyOf(readDay(saved(day))), day);
+    }
+  }));
+}
+
+test('the server reads a day that was sent as that day, in a project anywhere', () => {
+  for (const project of CLOCKS.map(projectClock)) {
+    for (const day of DAYS) assert.equal(project.chosenDay(saved(day)), day);
+  }
+});
+
+test('a field that is emptied sends nothing, and a date that does not exist is refused', () => {
+  assert.equal(dayToSave(null, '2027-01-04T00:00:00.000Z'), null);
+  assert.equal(dayToSave(undefined), null);
+  assert.throws(() => dayToSave(new Date(NaN), '2027-01-04T00:00:00.000Z'), RangeError);
+});
 
 test('an evening session in Toronto is on that evening, and not on the next day', () => {
   assert.equal(dayKeyOf('2027-01-01T00:30:00.000Z', 'America/Toronto'), '2026-12-31');

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useDispatch } from 'store';
 import { openSnackbar } from 'store/reducers/snackbar';
 import { courseSaved } from 'store/api/courseApi';
-import { readDay } from 'utils/days';
+import { dayToSave, readDay } from 'utils/days';
 
 // material-ui
 import {
@@ -108,8 +108,8 @@ const CourseSettings = ({ course, courseId }) => {
         body: JSON.stringify({
           id: parseInt(courseId),
           ...formData,
-          goLiveDate: formData.goLiveDate ? formData.goLiveDate.toISOString() : null,
-          deadline: formData.deadline ? formData.deadline.toISOString() : null,
+          goLiveDate: dayToSave(formData.goLiveDate, course?.goLiveDate),
+          deadline: dayToSave(formData.deadline, course?.deadline),
           maxParticipants: formData.maxParticipants ? parseInt(formData.maxParticipants) : null,
         }),
       });

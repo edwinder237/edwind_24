@@ -12,7 +12,7 @@ import { safeTimeZone } from '../lib/email/safeHtml.js';
  * A MOMENT, such as the start of a session, falls on a day only once it is said on which clock.
  *
  * Screens read a day with readDay and take the day of a moment with dayKeyOf: never with
- * toISOString, which gives the day in London.
+ * toISOString, which gives the day in London. Forms send a day with dayToSave.
  */
 const DAY = /^(\d{4})-(\d\d)-(\d\d)(T00:00:00(\.0+)?Z)?$/;
 
@@ -36,4 +36,20 @@ export const dayKeyOf = (moment, timeZone) => {
   const date = new Date(moment);
   if (!isValid(date)) return '';
   return timeZone ? formatInTimeZone(date, safeTimeZone(timeZone), 'yyyy-MM-dd') : format(date, 'yyyy-MM-dd');
+};
+
+/**
+ * What a form sends for a day: the day itself, such as "2027-01-04", and not a moment on this clock.
+ * A day that nobody changed goes back exactly as it was saved, also when that is a moment, so that saving
+ * a form never moves a day. Null without a day.
+ *
+ * @param {Date|null} chosen - What the form holds. It began with readDay(saved)
+ * @param {string} [saved] - What the form was filled in with
+ * @throws {RangeError} For a date that doesn't exist, as somebody can type one
+ */
+export const dayToSave = (chosen, saved) => {
+  if (!chosen) return null;
+  const day = dayKeyOf(chosen);
+  if (!day) throw new RangeError("This date doesn't exist. Please choose another one.");
+  return saved && dayKeyOf(readDay(saved)) === day ? saved : day;
 };
