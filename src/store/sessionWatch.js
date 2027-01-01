@@ -94,7 +94,7 @@ function tellOtherTabsOfSignIn() {
  */
 export const ASKING = { visibleAtMostEvery: 30000, againAfterNoAnswer: [2000, 5000, 15000], whenUsedAtMostEvery: 10000 };
 
-export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain, wait = (ms, then) => setTimeout(then, ms) } = {}) {
+export function listenToOtherTabs(shownHere, { isHeld = () => false, ask = (url, init) => window.fetch(url, init), loadAgain = loadThisTabAgain, wait = (ms, then) => setTimeout(then, ms) } = {}) {
   let asking = null;
   let markedWhileAsking = false;
   let lastAsked = 0;
@@ -117,7 +117,8 @@ export function listenToOtherTabs(shownHere, { ask = (url, init) => window.fetch
         return 'no answer';
       }
       if (answer.status === 401 || answer.status === 403) {
-        loadAgain();
+        // Held: the time of this sign-in is over, and a window over the page asks to sign in again (utils/signInTime.js)
+        if (answer.status === 403 || !isHeld()) loadAgain();
         return 'signed out';
       }
       if (!answer.ok) return 'no answer';

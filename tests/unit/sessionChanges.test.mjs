@@ -117,8 +117,9 @@ test('what a tab holds goes when the person or the organisation changes', async 
       return Response.json(server.person ?? { error: 'Made-up refusal' }, { status: server.status });
     };
     let shownHere = whoAndWhere(person());
+    let isHeld = false;
     const waits = []; // asked again after no answer: kept here, run by the next test
-    const tab = watch.listenToOtherTabs(() => shownHere, { ask, loadAgain: () => { loads += 1; }, wait: (ms) => { waits.push(ms); } });
+    const tab = watch.listenToOtherTabs(() => shownHere, { isHeld: () => isHeld, ask, loadAgain: () => { loads += 1; }, wait: (ms) => { waits.push(ms); } });
     signIn(person());
     const keep = store.dispatch(projectApi.endpoints.getCourses.initiate(undefined, { forceRefetch: true }));
     await rest();
@@ -137,6 +138,11 @@ test('what a tab holds goes when the person or the organisation changes', async 
     assert.deepEqual(await after({ status: 200, person: person({ organizationId: 'org-2' }) }), { questions: 1, loads: 1 }, 'other organisation: loads again');
     assert.deepEqual(await after({ status: 401, person: null }), { questions: 1, loads: 1 }, 'signed out in the other tab: loads again, to the sign-in');
     assert.deepEqual(await after({ status: 403, person: null }), { questions: 1, loads: 1 }, 'refused in the other tab: loads again');
+    isHeld = true;
+    assert.deepEqual(await after({ status: 401, person: null }), { questions: 1, loads: 0 }, 'the time is over, and a window asks to sign in again: the page under it stays');
+    assert.deepEqual(await after({ status: 403, person: null }), { questions: 1, loads: 1 }, 'switched off: loads again all the same');
+    assert.deepEqual(await after({ status: 200, person: person({ organizationId: 'org-2' }) }), { questions: 1, loads: 1 }, 'somewhere else: too');
+    isHeld = false;
     assert.deepEqual(await after({ status: 500, person: null }), { questions: 1, loads: 0 }, 'no clear answer: keeps what it shows');
     assert.deepEqual(await after({ status: 'no connection' }), { questions: 1, loads: 0 }, 'no connection: keeps what it shows');
     assert.deepEqual(await after({ status: 200, person: person() }, null), { questions: 1, loads: 0 }, 'storage cleared (the signed-out page) also asks');

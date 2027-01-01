@@ -1,9 +1,10 @@
 // Run with: node --test tests/unit/sessionIdentity.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSessionToken, SESSION_MAX_AGE_SECONDS } from '../../src/lib/auth/sessionToken.js';
+import { createSessionToken, KEPT_AFTER_SECONDS, SESSION_MAX_AGE_SECONDS } from '../../src/lib/auth/sessionToken.js';
 import {
   SESSION_COOKIE_NAME,
+  USE_COOKIE_NAME,
   LEGACY_IDENTITY_COOKIES,
   attachVerifiedIdentity,
   withVerifiedIdentity,
@@ -327,7 +328,7 @@ test('it works without a response object', () => {
 
 test('the session cookie is HttpOnly, same-site, seven days, and Secure in production', () => {
   const cookie = buildSessionCookie({ userId: ALICE, sessionId: ALICE_SESSION }, OPTIONS);
-  assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+; HttpOnly; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}; SameSite=Strict$`));
+  assert.match(cookie, new RegExp(`^${SESSION_COOKIE_NAME}=v1\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+; HttpOnly; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS + KEPT_AFTER_SECONDS}; SameSite=Strict$`));
 
   const production = buildSessionCookie({ userId: ALICE }, { now: NOW, env: { ...ENV, NODE_ENV: 'production' } });
   assert.ok(production.endsWith('; SameSite=Strict; Secure'));
@@ -343,7 +344,7 @@ test('signing out clears the session cookie and the older ones', () => {
   const cleared = buildClearSessionCookies(OPTIONS);
   const names = cleared.map((cookie) => cookie.split('=')[0]);
 
-  assert.deepEqual(names, [SESSION_COOKIE_NAME, ...LEGACY_IDENTITY_COOKIES]);
+  assert.deepEqual(names, [SESSION_COOKIE_NAME, USE_COOKIE_NAME, ...LEGACY_IDENTITY_COOKIES]);
   for (const cookie of cleared) {
     assert.match(cookie, /^[a-z_]+=; HttpOnly; Path=\/; Max-Age=0; SameSite=Strict$/);
   }

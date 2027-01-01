@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { planLimitRefused } from './planLimits.js';
 import { csrfHeader } from './csrfHeader.js';
+import { noteFailure } from './signInTime.js';
 
 const axiosServices = axios.create({
   timeout: 120000, // 2 minutes timeout for slower connections and large imports
@@ -66,6 +67,8 @@ axiosServices.interceptors.response.use(
 
       return axiosServices(config);
     }
+
+    if (config && !axios.isCancel(error)) noteFailure(config.url, config.method, error.response?.status);
 
     // Intercept resource limit / feature-not-available errors and show global dialog
     await planLimitRefused(error.response?.status, error.response?.data);

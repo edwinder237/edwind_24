@@ -148,10 +148,10 @@ test('a sign-in that fails lands on a page that exists and explains it', () => {
     assert.ok(["SIGN_IN_FAILED_PATH", "redirectDestination", "'/?error=account_inactive'", "'/confirm-email'", 'url'].includes(destination), `unexpected destination ${destination}`);
   }
   assert.match(callback, /const SIGN_IN_FAILED_PATH = '\/\?error=authentication_failed';/);
-  assert.match(callback, /needsOnboarding \? '\/onboarding' : '\/projects'/);
+  assert.match(callback, /needsOnboarding \? '\/onboarding' : \(isAgain \? '\/auth\/again\?done=1' : '\/projects'\)/);
 
   // The pages those addresses point at exist, and the home page has a notice for each error it can be sent.
-  for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/confirm-email.js', 'src/pages/projects/index.js']) {
+  for (const page of ['src/pages/index.js', 'src/pages/onboarding.js', 'src/pages/confirm-email.js', 'src/pages/projects/index.js', 'src/pages/auth/again.js']) {
     assert.doesNotThrow(() => statSync(join(root, page)), `${page} is missing`);
   }
   // The home page takes its notice from the one lookup that only knows listed codes.
@@ -224,7 +224,7 @@ test('the callback decides whether to complete a sign-in before it uses the code
 test('every sign-in this app starts goes through the one helper that sets the state', () => {
   for (const path of ['src/pages/api/auth/signin-url.js', 'src/pages/api/auth/login.js']) {
     const source = read(path);
-    assert.match(source, /startSignIn\(\)/, `${path} should start the sign-in with startSignIn()`);
+    assert.match(source, /startSignIn\((\{ again: req\.query\.again === '1' \})?\)/, `${path} should start the sign-in with startSignIn()`);
     assert.match(source, /appendSetCookie\(res, \[cookie\]\)/, `${path} should send the state cookie`);
   }
 

@@ -47,13 +47,14 @@ test('a token issued at sign-in verifies and names the same user', () => {
     mark: null,
     permissions: ['projects:read'],
     issuedAt: NOW_SECONDS,
-    expiresAt: NOW_SECONDS + SESSION_MAX_AGE_SECONDS
+    expiresAt: NOW_SECONDS + SESSION_MAX_AGE_SECONDS,
+    followsUse: true
   });
 });
 
 test('the token format is stable, so sessions survive a deploy', () => {
   const token = createSessionToken({ userId: USER, sessionId: SESSION, permissions: [] }, at(NOW));
-  const expected = signedToken({ uid: USER, sid: SESSION, iat: NOW_SECONDS, exp: NOW_SECONDS + SESSION_MAX_AGE_SECONDS, perms: [] });
+  const expected = signedToken({ uid: USER, sid: SESSION, iat: NOW_SECONDS, exp: NOW_SECONDS + SESSION_MAX_AGE_SECONDS, use: 1, perms: [] });
   assert.equal(token, expected);
 });
 

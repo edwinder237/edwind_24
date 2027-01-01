@@ -19,8 +19,8 @@ const getWorkOS = () => {
  * @param {boolean} [options.retry] - True for the one extra attempt after a return that did not match
  * @returns {{url: string, cookie: string}} Where to send the browser, and the Set-Cookie value to send with it
  */
-export function startSignIn({ retry = false } = {}) {
-  const state = createSignInState({ retry });
+export function startSignIn({ retry = false, again = false } = {}) {
+  const state = createSignInState({ retry, again });
 
   const url = getWorkOS().userManagement.getAuthorizationUrl({
     provider: 'authkit',

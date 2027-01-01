@@ -10,6 +10,7 @@
 import { serialize, parse } from 'cookie';
 import { encrypt, decrypt } from '../crypto/index.js';
 import { getCachedClaims } from '../auth/claimsCache.js';
+import { ofPerson } from '../organization/organizationsOf.js';
 import { isOff } from '../organization/organizationState.js';
 import prisma from '../prisma.js';
 import { logFailure } from '../errors/errorLog.js';
@@ -210,19 +211,22 @@ export function clearOrganizationCookie(res) {
  * Used by middleware to build req.orgContext. Null says that there is no such organization; a failure is thrown
  *
  * @param {string} organizationId - DB organization.id
- * @returns {Object|null} Full org context with sub-org IDs, and `isOff`
+ * @param {string} userId - The person's DB id
+ * @returns {Object|null} Full org context with sub-org IDs, `isOff`, and `ofPerson`: every organization that they belong to
  */
-export async function getOrganizationContext(organizationId) {
-  const organization = await prisma.organizations.findUnique({
-    where: { id: organizationId },
+export async function getOrganizationContext(organizationId, userId) {
+  const organizations = await prisma.organizations.findMany({
+    where: { OR: [{ id: organizationId }, ofPerson(userId)] },
     select: {
       id: true,
       workos_org_id: true,
       title: true,
       status: true,
-      deletedAt: true
+      deletedAt: true,
+      info: true
     }
   });
+  const organization = organizations.find(({ id }) => id === organizationId);
 
   if (!organization) {
     return null;
@@ -245,6 +249,7 @@ export async function getOrganizationContext(organizationId) {
     workosOrgId: organization.workos_org_id,
     title: organization.title,
     isOff: isOff(organization),
+    ofPerson: organizations.filter((one) => !isOff(one)),
     subOrganizationIds
   };
 }

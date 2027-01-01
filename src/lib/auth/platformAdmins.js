@@ -11,8 +11,8 @@
  * it directly.
  */
 
-import { getVerifiedUserId } from './sessionIdentity.js';
-import { stillCounts } from './signIns.js';
+import { buildClearSessionCookies, getVerifiedUserId } from './sessionIdentity.js';
+import { whyEnded } from './signIns.js';
 import { logFailure } from '../errors/errorLog.js';
 
 /** Name of the host setting that holds the list. */
@@ -106,11 +106,12 @@ let listDescribed = false;
  * account here. Everything else is refused before the route code runs.
  *
  * @param {Object} deps
- * @param {(userId: string) => Promise<{id: string, isActive: boolean, info: Object}|null>} deps.findAccount - Looks the account up
+ * @param {(userId: string) => Promise<{id: string, isActive: boolean, info: Object, organizations: Array}|null>} deps.findAccount - Looks the account up, with the organizations they belong to
+ * @param {(sessionId: string) => Promise<boolean>} [deps.endAtService] - Ends a session at the sign-in service
  * @param {Object} [deps.env] - Environment variables (for tests)
  * @returns {(handler: Function) => Function}
  */
-export function createPlatformScope({ findAccount, env = process.env }) {
+export function createPlatformScope({ findAccount, endAtService = async () => true, env = process.env }) {
   if (typeof findAccount !== 'function') {
     throw new Error('createPlatformScope needs a findAccount function');
   }
@@ -124,6 +125,10 @@ export function createPlatformScope({ findAccount, env = process.env }) {
 
       const userId = getVerifiedUserId(req);
       if (!userId) {
+        if (req.overSession) {
+          if (req.overSession.sessionId) await endAtService(req.overSession.sessionId);
+          res.setHeader('Set-Cookie', buildClearSessionCookies());
+        }
         return res.status(401).json({ error: 'Not authenticated', code: 'UNAUTHORIZED' });
       }
 
@@ -143,7 +148,10 @@ export function createPlatformScope({ findAccount, env = process.env }) {
         return res.status(403).json({ error: 'Owner access required', code: 'PLATFORM_ADMIN_REQUIRED' });
       }
 
-      if (!stillCounts(req.auth, account)) {
+      const ended = whyEnded(req.auth, account, account.organizations);
+      if (ended) {
+        if (ended === 'time' && req.auth.sessionId) await endAtService(req.auth.sessionId);
+        res.setHeader('Set-Cookie', buildClearSessionCookies());
         return res.status(401).json({ error: 'You were signed out. Please sign in again.', code: 'UNAUTHORIZED' });
       }
 

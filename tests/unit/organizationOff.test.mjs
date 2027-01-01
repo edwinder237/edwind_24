@@ -190,7 +190,7 @@ test('switching away also works from an organization the person was removed from
 test('only the routes that select an organization, and the own details, are open for switching', () => {
   const pages = new URL('../../src/pages/api/', import.meta.url);
   const found = globSync('**/*.js', { cwd: pages }).filter((file) => /switching:/.test(readFileSync(new URL(file.split('/').map(encodeURIComponent).join('/'), pages), 'utf8')));
-  assert.deepEqual(found.sort(), ['organization/initialize-session.js', 'organization/list-organizations.js', 'organization/list-parent-organizations.js', 'organization/switch-organization.js', 'organization/switch-parent-organization.js', 'user.js']);
+  assert.deepEqual(found.sort(), ['auth/in-use.js', 'organization/initialize-session.js', 'organization/list-organizations.js', 'organization/list-parent-organizations.js', 'organization/switch-organization.js', 'organization/switch-parent-organization.js', 'user.js']);
   for (const scope of [undefined, 'org', 'admin', 'public', 'platform']) assert.throws(() => createHandler({ scope, switching: true, GET }), /switching/, scope);
 });
 

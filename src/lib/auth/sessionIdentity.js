@@ -5,7 +5,8 @@
  * (see sessionToken.js). `attachVerifiedIdentity` runs before any route code:
  *
  *   1. It reads the session cookie and verifies it.
- *   2. It sets `req.auth` to the verified identity, or to null.
+ *   2. It sets `req.auth` to the verified identity, or to null. A sign-in whose time is over identifies nobody;
+ *      `req.overSession` then says which session it was, so that it can end at the sign-in service.
  *   3. It removes the older identity cookies from the request, whatever the
  *      browser sent, then sets them again from the verified session. Route
  *      code that still reads those names therefore only ever sees values this
@@ -18,9 +19,11 @@
  * import it directly.
  */
 
-import { createSessionToken, verifySessionToken, SESSION_MAX_AGE_SECONDS } from './sessionToken.js';
+import { createSessionToken, createUseToken, verifyOverSessionToken, verifySessionToken, verifyUseToken, KEPT_AFTER_SECONDS, SESSION_MAX_AGE_SECONDS } from './sessionToken.js';
 
 export const SESSION_COOKIE_NAME = 'edbahn_session';
+/** When the sign-in was last used. A cookie of its own: an answer that comes late, after signing out, can't bring the sign-in back */
+export const USE_COOKIE_NAME = 'edbahn_last_use';
 
 /** Older identity cookie names. Route code still reads them; their values are always set here, from the verified session. */
 export const LEGACY_IDENTITY_COOKIES = Object.freeze(['workos_user_id', 'workos_access_token', 'workos_session_id']);
@@ -102,7 +105,19 @@ function cookieAttributes(maxAgeSeconds, env) {
 export function buildSessionCookie(identity, options = {}) {
   const env = options.env || process.env;
   const token = createSessionToken(identity, options);
-  return `${SESSION_COOKIE_NAME}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS, env)}`;
+  return `${SESSION_COOKIE_NAME}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS + KEPT_AFTER_SECONDS, env)}`;
+}
+
+/**
+ * Set-Cookie value that says that the caller's sign-in is in use now.
+ *
+ * @param {Object} session - `req.auth`
+ * @param {Object} [options] - { now, env } for tests
+ * @returns {string}
+ */
+export function buildUseCookie(session, options = {}) {
+  const { now = Date.now(), env = process.env } = options;
+  return `${USE_COOKIE_NAME}=${createUseToken(session, options)}${cookieAttributes(session.expiresAt - Math.floor(now / 1000), env)}`;
 }
 
 /**
@@ -117,14 +132,14 @@ export function buildClearLegacyCookies(options = {}) {
 }
 
 /**
- * Set-Cookie values that sign a user out: the session cookie and the older identity cookies.
+ * Set-Cookie values that sign a user out: the session cookie, the one about its use and the older identity cookies.
  *
  * @param {Object} [options] - { env } for tests
  * @returns {string[]}
  */
 export function buildClearSessionCookies(options = {}) {
   const env = options.env || process.env;
-  return [`${SESSION_COOKIE_NAME}=${cookieAttributes(0, env)}`, ...buildClearLegacyCookies(options)];
+  return [`${SESSION_COOKIE_NAME}=${cookieAttributes(0, env)}`, `${USE_COOKIE_NAME}=${cookieAttributes(0, env)}`, ...buildClearLegacyCookies(options)];
 }
 
 /**
@@ -149,7 +164,7 @@ export function appendSetCookie(res, cookies) {
  * @param {Object} req - Request (API route or getServerSideProps `context.req`)
  * @param {Object} [res] - Response; when given, stale older cookies are removed from the browser
  * @param {Object} [options] - { now, env } for tests
- * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number}|null}
+ * @returns {{userId: string, sessionId: string|null, mark: string|null, permissions: string[], role?: string|null, organizationId?: string|null, issuedAt: number, expiresAt: number, lastUsedAt: number|null}|null}
  */
 export function attachVerifiedIdentity(req, res, options = {}) {
   if (req[IDENTITY_ATTACHED]) {
@@ -159,6 +174,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
   const pairs = readCookiePairs(req.headers ? req.headers.cookie : undefined);
 
   let identity = null;
+  let overSession = null;
   let sawLegacyCookie = false;
   const kept = [];
 
@@ -172,6 +188,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
     if (pair.name === SESSION_COOKIE_NAME && !identity) {
       try {
         identity = verifySessionToken(unquote(pair.value), options);
+        overSession = identity ? null : verifyOverSessionToken(unquote(pair.value), options);
       } catch (error) {
         identity = null;
       }
@@ -179,6 +196,10 @@ export function attachVerifiedIdentity(req, res, options = {}) {
 
     kept.push(pair);
   }
+
+  // Without that cookie: used when it was issued. Null for a sign-in from before there was one
+  const use = identity && kept.find(({ name }) => name === USE_COOKIE_NAME);
+  const lastUsedAt = identity && ((use && verifyUseToken(unquote(use.value), identity, options)) ?? (identity.followsUse ? identity.issuedAt : null));
 
   if (identity) {
     kept.push({ name: LEGACY_USER_ID_COOKIE, value: identity.userId });
@@ -197,6 +218,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
   }
   req.cookies = toCookieObject(kept);
 
+  req.overSession = overSession;
   req.auth = identity
     ? {
         userId: identity.userId,
@@ -206,7 +228,8 @@ export function attachVerifiedIdentity(req, res, options = {}) {
         role: identity.role,
         organizationId: identity.organizationId,
         issuedAt: identity.issuedAt,
-        expiresAt: identity.expiresAt
+        expiresAt: identity.expiresAt,
+        lastUsedAt
       }
     : null;
 
@@ -220,13 +243,14 @@ export function attachVerifiedIdentity(req, res, options = {}) {
 }
 
 /**
- * Lets a request go on as a visitor's, when the person of its session no longer exists or signed out everywhere. Only the id of
- * the session stays, so that signing out still ends it at the sign-in service.
+ * Lets a request go on as a visitor's, when its sign-in no longer counts. The id of the session stays, so that
+ * signing out still ends it at the sign-in service, unless it ended there already.
  *
  * @param {Object} req - A request that has been through attachVerifiedIdentity
+ * @param {boolean} [hasEndedAtService]
  */
-export function forgetIdentity(req) {
-  const isTheirs = ({ name }) => name === SESSION_COOKIE_NAME || name === LEGACY_USER_ID_COOKIE;
+export function forgetIdentity(req, hasEndedAtService = false) {
+  const isTheirs = ({ name }) => name === SESSION_COOKIE_NAME || name === LEGACY_USER_ID_COOKIE || (hasEndedAtService && name === LEGACY_SESSION_ID_COOKIE);
   const kept = readCookiePairs(req.headers.cookie).filter((pair) => !isTheirs(pair));
   req.headers.cookie = kept.map(({ name, value }) => `${name}=${value}`).join('; ');
   req.cookies = toCookieObject(kept);

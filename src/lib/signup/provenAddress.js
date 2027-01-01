@@ -94,6 +94,30 @@ export async function endSessionsAtService(userId) {
   }
 }
 
+/** The sessions that were just ended, by their id: { at, ending } */
+const justEnded = new Map();
+const REMEMBERED = 60 * 1000;
+
+/**
+ * Ends one session at the sign-in service: there, a sign-in that ran out here would start again without a password.
+ * The requests of a page find that at the same moment, or shortly after each other: one of them asks.
+ * @returns {Promise<boolean>} Whether it ended
+ */
+export function endSessionAtService(sessionId) {
+  const now = Date.now();
+  for (const [id, { at }] of justEnded) if (now - at >= REMEMBERED) justEnded.delete(id);
+  if (!justEnded.has(sessionId)) {
+    const ending = signInService().userManagement.revokeSession({ sessionId }).then(() => true, (error) => {
+      if (error?.status === 404) return true;
+      justEnded.delete(sessionId); // the next one asks again
+      logFailure('A session at the sign-in service could not be ended:', error);
+      return false;
+    });
+    justEnded.set(sessionId, { at: now, ending });
+  }
+  return justEnded.get(sessionId).ending;
+}
+
 /** A second factor is an app that shows codes, for example */
 async function removeFactors(workos, userId) {
   const factors = await listOf(workos, userId, 'auth_factors');
