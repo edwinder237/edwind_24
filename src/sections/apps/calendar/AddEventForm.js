@@ -21,8 +21,9 @@ import {
   Tooltip,
   Typography
 } from '@mui/material';
-import { LocalizationProvider, MobileDateTimePicker } from '@mui/x-date-pickers';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { LocalizationProvider } from '@mui/x-date-pickers';
+import { MobileDateTimePicker } from 'components/dates/MobileDateTimePicker';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // third-party
 import * as Yup from 'yup';
@@ -238,7 +239,7 @@ const AddEventFrom = ({ event, range, onCancel }) => {
           <Divider />
           <DialogContent sx={{ p: 2.5 }}>
             <Grid container spacing={3}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="cal-title">Title</InputLabel>
                   <TextField
@@ -251,7 +252,7 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                   />
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="cal-description">Description</InputLabel>
                   <TextField
@@ -266,10 +267,14 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                   />
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControlLabel control={<Switch checked={values.allDay} {...getFieldProps('allDay')} />} label="All day" />
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="cal-start-date">Start Date</InputLabel>
                   <MobileDateTimePicker
@@ -278,20 +283,26 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                     onChange={(date) => setFieldValue('start', date)}
                     slotProps={{
                       textField: {
-                        InputProps: {
+                        slotProps: {
+                          input: {
                           endAdornment: (
                             <InputAdornment position="end" sx={{ cursor: 'pointer' }}>
                               <CalendarOutlined />
                             </InputAdornment>
                           )
-                        }
+                          },
+                        },
                       }
                     }}
                   />
                   {touched.start && errors.start && <FormHelperText error={true}>{errors.start}</FormHelperText>}
                 </Stack>
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <Stack spacing={1.25}>
                   <InputLabel htmlFor="cal-end-date">End Date</InputLabel>
                   <MobileDateTimePicker
@@ -300,25 +311,27 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                     onChange={(date) => setFieldValue('end', date)}
                     slotProps={{
                       textField: {
-                        InputProps: {
+                        slotProps: {
+                          input: {
                           endAdornment: (
                             <InputAdornment position="end" sx={{ cursor: 'pointer' }}>
                               <CalendarOutlined />
                             </InputAdornment>
                           )
-                        }
+                          },
+                        },
                       }
                     }}
                   />
                   {touched.end && errors.end && <FormHelperText error={true}>{errors.end}</FormHelperText>}
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Grid container spacing={2}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Typography variant="subtitle1">Background Color</Typography>
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <FormControl>
                       <RadioGroup
                         row
@@ -336,12 +349,12 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                   </Grid>
                 </Grid>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Grid container spacing={2}>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <Typography variant="subtitle1">Text Color</Typography>
                   </Grid>
-                  <Grid item xs={12}>
+                  <Grid size={12}>
                     <FormControl component="fieldset">
                       <RadioGroup
                         row
@@ -363,8 +376,13 @@ const AddEventFrom = ({ event, range, onCancel }) => {
           </DialogContent>
           <Divider />
           <DialogActions sx={{ p: 2.5 }}>
-            <Grid container justifyContent="space-between" alignItems="center">
-              <Grid item>
+            <Grid
+              container
+              sx={{
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
+              <Grid>
                 {!isCreating && (
                   <Tooltip title="Delete Event" placement="top">
                     <IconButton onClick={deleteHandler} size="large" color="error">
@@ -373,8 +391,10 @@ const AddEventFrom = ({ event, range, onCancel }) => {
                   </Tooltip>
                 )}
               </Grid>
-              <Grid item>
-                <Stack direction="row" spacing={2} alignItems="center">
+              <Grid>
+                <Stack direction="row" spacing={2} sx={{
+                  alignItems: "center"
+                }}>
                   <Button color="error" onClick={onCancel}>
                     Cancel
                   </Button>

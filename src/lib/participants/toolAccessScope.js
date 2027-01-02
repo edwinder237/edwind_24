@@ -1,19 +1,11 @@
 /**
- * Participant tools: participants, their tool logins, organisation tools and
- * events are looked up through the caller's organisation (its
- * sub-organisations).
+ * Participant tools: participants, their tool logins, organisation tools and events.
  *
- * Ownership:
- *   participant        participants.sub_organization
- *   tool login         toolAccesses.participantId (a participant of the organisation)
- *   organisation tool  organization_tools.sub_organizationId
- *   event              events -> project.sub_organizationId
- *
- * The database client is passed in, so unit tests can check the rules
- * directly. A record outside the organisation answers "not found", the same
- * as one that does not exist.
+ * `own` is req.db, which finds the caller's own records only (lib/api/scopedDb.js). A record outside the organisation
+ * answers "not found", the same as one that does not exist.
  */
 
+import { LONG, id, optional, text, trimmed } from '../api/accepts.js';
 import { NotFoundError, ValidationError } from '../errors/index.js';
 import { ownOrNull, withOwn } from '../prisma/tenancy.js';
 import { toId } from '../calendar/eventLinks.js';
@@ -56,32 +48,13 @@ function ownIds(subOrganizationIds, label) {
 /**
  * The caller's own participant, or "not found".
  */
-export async function requireParticipant(db, subOrganizationIds, participantId) {
-  const ids = ownIds(subOrganizationIds, 'Participant');
-  const participant = await db.participants.findFirst({
-    where: { id: participantId, sub_organization: { in: ids } },
-    select: { id: true, sub_organization: true, roleId: true },
-  });
+export async function requireParticipant(own, participantId) {
+  const participant = await own.participants.findFirst({ where: { id: participantId }, select: { id: true } });
   if (!participant) throw new NotFoundError('Participant not found');
-  return participant;
 }
 
 /** Most participants one request may change. */
 export const MAX_PARTICIPANTS_PER_REQUEST = 500;
-
-/**
- * A list of participant ids from a request: plain ids, no repeats, capped.
- * @returns {string[]}
- */
-export function readParticipantIds(values) {
-  if (!Array.isArray(values) || values.length === 0) {
-    throw new ValidationError('participantIds array is required and must not be empty');
-  }
-  if (values.length > MAX_PARTICIPANTS_PER_REQUEST) {
-    throw new ValidationError(`At most ${MAX_PARTICIPANTS_PER_REQUEST} participants at a time`);
-  }
-  return [...new Set(values.map(readParticipantId))];
-}
 
 /**
  * Reads and checks an organisation tool id from a request body.
@@ -90,15 +63,11 @@ export function readParticipantIds(values) {
  *   number     one of the caller's organisation tools
  * @returns {Promise<number|null|undefined>}
  */
-export async function readOwnOrganizationToolId(db, subOrganizationIds, value) {
+export async function readOwnOrganizationToolId(own, value) {
   if (value === undefined) return undefined;
   if (value === null || value === '') return null;
   const id = readNumericId(value, 'organisation tool');
-  const ids = ownIds(subOrganizationIds, 'Organisation tool');
-  const tool = await db.organization_tools.findFirst({
-    where: { id, sub_organizationId: { in: ids } },
-    select: { id: true },
-  });
+  const tool = await own.organization_tools.findFirst({ where: { id }, select: { id: true } });
   if (!tool) throw new NotFoundError('Organisation tool not found');
   return id;
 }
@@ -106,8 +75,8 @@ export async function readOwnOrganizationToolId(db, subOrganizationIds, value) {
 /**
  * The participant's own tool login, or "not found".
  */
-export async function requireToolAccess(db, participantId, toolAccessId) {
-  const toolAccess = await db.toolAccesses.findFirst({ where: { id: toolAccessId, participantId } });
+export async function requireToolAccess(own, participantId, toolAccessId) {
+  const toolAccess = await own.toolAccesses.findFirst({ where: { id: toolAccessId, participantId } });
   if (!toolAccess) throw new NotFoundError('Tool access not found');
   return toolAccess;
 }
@@ -116,12 +85,8 @@ export async function requireToolAccess(db, participantId, toolAccessId) {
  * An event in a project of the caller's organisation, or "not found".
  * @returns {Promise<{ id: number, projectId: number }>}
  */
-export async function requireEvent(db, subOrganizationIds, eventId) {
-  const ids = ownIds(subOrganizationIds, 'Event');
-  const event = await db.events.findFirst({
-    where: { id: eventId, project: { sub_organizationId: { in: ids } } },
-    select: { id: true, projectId: true },
-  });
+export async function requireEvent(own, eventId) {
+  const event = await own.events.findFirst({ where: { id: eventId }, select: { id: true, projectId: true } });
   if (!event) throw new NotFoundError('Event not found');
   return event;
 }
@@ -168,15 +133,15 @@ export function shapeEventParticipants(attendees, subOrganizationIds) {
  * Checks a participant role belongs to the participant's own sub-organisation
  * and is active. An inactive role is accepted only when it is the one the
  * participant already has, so saving an unchanged participant still works.
- * @param {Object} db
+ * @param {Object} own
  * @param {number} participantSubOrganization - participants.sub_organization
  * @param {number} roleId
  * @param {number|null} [currentRoleId] - participants.roleId
  * @returns {Promise<number>} The role id
  */
-export async function requireParticipantRole(db, participantSubOrganization, roleId, currentRoleId = null) {
+export async function requireParticipantRole(own, participantSubOrganization, roleId, currentRoleId = null) {
   if (!Number.isInteger(participantSubOrganization)) throw new NotFoundError('Role not found');
-  const role = await db.sub_organization_participant_role.findFirst({
+  const role = await own.sub_organization_participant_role.findFirst({
     where: { id: roleId, sub_organizationId: participantSubOrganization },
     select: { id: true, isActive: true },
   });
@@ -233,16 +198,10 @@ export const MAX_ENROLMENTS_PER_REQUEST = 500;
 
 /**
  * The caller's own enrolment (through its project), or "not found".
- * @returns {Promise<{ id: number, projectId: number }>}
  */
-export async function requireEnrolment(db, subOrganizationIds, enrolmentId) {
-  const ids = ownIds(subOrganizationIds, 'Participant');
-  const enrolment = await db.project_participants.findFirst({
-    where: { id: enrolmentId, project: { sub_organizationId: { in: ids } } },
-    select: { id: true, projectId: true },
-  });
+export async function requireEnrolment(own, enrolmentId) {
+  const enrolment = await own.project_participants.findFirst({ where: { id: enrolmentId }, select: { id: true } });
   if (!enrolment) throw new NotFoundError('Participant not found');
-  return enrolment;
 }
 
 /**
@@ -266,51 +225,6 @@ export async function requireEnrolments(db, subOrganizationIds, enrolmentIds, pr
   if (found.length !== enrolmentIds.length) throw new NotFoundError('Participant not found');
 }
 
-/**
- * A list of enrolment ids from a request: whole numbers, no repeats, capped.
- * @returns {number[]}
- */
-export function readEnrolmentIds(values) {
-  if (!Array.isArray(values) || values.length === 0) {
-    throw new ValidationError('Participant IDs array is required');
-  }
-  if (values.length > MAX_ENROLMENTS_PER_REQUEST) {
-    throw new ValidationError(`At most ${MAX_ENROLMENTS_PER_REQUEST} participants at a time`);
-  }
-  return [...new Set(values.map((value) => readNumericId(value, 'participant')))];
-}
-
-/** Longest text accepted for each participant field on update. */
-export const PARTICIPANT_TEXT_LIMITS = {
-  firstName: 100,
-  lastName: 100,
-  email: 255,
-  derpartement: 100,
-  tag: 100,
-  notes: 5000,
-  participantStatus: 50,
-  participantType: 50,
-  externalId: 100,
-};
-
-/**
- * A participant text field from an update: a string of limited length, or
- * empty. A value equal to the saved one is accepted as it is, so a
- * participant saved before these rules can still be edited (the edit screen
- * sends every field). Throws for anything else.
- * @param {string} name
- * @param {unknown} value
- * @param {unknown} [saved] - The participant's saved value
- */
-export function readParticipantText(name, value, saved = undefined) {
-  if (value === null || value === '') return value;
-  if (saved !== undefined && saved !== null && value === saved) return value;
-  if (typeof value !== 'string' || value.length > PARTICIPANT_TEXT_LIMITS[name]) {
-    throw new ValidationError(`Invalid ${name}`);
-  }
-  return value;
-}
-
 /** Longest value accepted for each tool login field. */
 export const TOOL_ACCESS_LIMITS = {
   tool: 100,
@@ -319,6 +233,29 @@ export const TOOL_ACCESS_LIMITS = {
   toolDescription: 1000,
   username: 255,
   accessCode: 255,
+};
+
+/**
+ * What the two routes of a tool login accept. How long each may be, and what a link is, readToolAccessFields says:
+ * it knows what is saved, and keeps that as it is
+ */
+export const TOOL_ACCESS_ACCEPTS = {
+  tool: text('The tool', { max: LONG }),
+  username: text('The username', { max: LONG }),
+  accessCode: text('The access code', { max: LONG }),
+  toolType: optional(text('The kind of tool', { max: LONG })),
+  toolUrl: optional(text('The link', { max: LONG })),
+  toolDescription: optional(text('The description', { max: LONG })),
+  organizationToolId: optional(id('The organization tool\'s number'))
+};
+
+/** A row of a file with logins. Each field goes by the name of its column, so that it can be found in the file */
+export const UPLOADED_LOGIN = {
+  email: optional(text('The email')),
+  externalId: optional(text('The externalId')),
+  toolId: id('The toolId'),
+  username: trimmed(text('The username', { max: TOOL_ACCESS_LIMITS.username })),
+  accessCode: trimmed(text('The accessCode', { max: TOOL_ACCESS_LIMITS.accessCode }))
 };
 
 /**

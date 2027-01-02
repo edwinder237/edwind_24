@@ -125,11 +125,12 @@ const Breadcrumbs = ({
         <Grid
           container
           direction={rightAlign ? 'row' : 'column'}
-          justifyContent={rightAlign ? 'space-between' : 'flex-start'}
-          alignItems={rightAlign ? 'center' : 'flex-start'}
           spacing={1}
-        >
-          <Grid item>
+          sx={{
+            justifyContent: rightAlign ? 'space-between' : 'flex-start',
+            alignItems: rightAlign ? 'center' : 'flex-start'
+          }}>
+          <Grid>
             <MuiBreadcrumbs aria-label="breadcrumb" maxItems={maxItems || 8} separator={separatorIcon}>
               <NextLink href="/projects" passHref>
                 <Typography color="textSecondary" variant="h6" sx={{ textDecoration: 'none' }}>
@@ -142,7 +143,7 @@ const Breadcrumbs = ({
             </MuiBreadcrumbs>
           </Grid>
           {title && titleBottom && (
-            <Grid item sx={{ mt: card === false ? 0.25 : 1 }}>
+            <Grid sx={{ mt: card === false ? 0.25 : 1 }}>
               <Typography variant="h2">{main.title}</Typography>
             </Grid>
           )}
@@ -177,16 +178,17 @@ const Breadcrumbs = ({
           <Grid
             container
             direction={rightAlign ? 'row' : 'column'}
-            justifyContent={rightAlign ? 'space-between' : 'flex-start'}
-            alignItems={rightAlign ? 'center' : 'flex-start'}
             spacing={1}
-          >
+            sx={{
+              justifyContent: rightAlign ? 'space-between' : 'flex-start',
+              alignItems: rightAlign ? 'center' : 'flex-start'
+            }}>
             {title && !titleBottom && (
-              <Grid item>
+              <Grid>
                 <Typography variant="h2">{item.title}</Typography>
               </Grid>
             )}
-            <Grid item>
+            <Grid>
               <MuiBreadcrumbs aria-label="breadcrumb" maxItems={maxItems || 8} separator={separatorIcon}>
                 <NextLink href="/projects" passHref>
                   <Typography color="textSecondary" variant="h6" sx={{ textDecoration: 'none' }}>
@@ -200,7 +202,7 @@ const Breadcrumbs = ({
               </MuiBreadcrumbs>
             </Grid>
             {title && titleBottom && (
-              <Grid item sx={{ mt: card === false ? 0.25 : 1 }}>
+              <Grid sx={{ mt: card === false ? 0.25 : 1 }}>
                 <Typography variant="h2">{item.title}</Typography>
               </Grid>
             )}

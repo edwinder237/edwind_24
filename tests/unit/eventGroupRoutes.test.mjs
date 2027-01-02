@@ -124,7 +124,7 @@ async function call(orgContext, path, method, values) {
 const REQUESTS = [
   ['events/[eventId]/index', 'GET', { eventId: '101' }, [{ eventId: '901' }]],
   ['events/get-progress', 'GET', { eventId: '101' }, [{ eventId: '901' }]],
-  ['events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, activities: [511] }, [{ eventId: 901, moduleId: 951 }, { eventId: 101, moduleId: 951 }, { eventId: 102, moduleId: 951 }, { eventId: 101, moduleId: 61 }]],
+  ['events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, activityIds: [511] }, [{ eventId: 901, moduleId: 951 }, { eventId: 101, moduleId: 951 }, { eventId: 102, moduleId: 951 }, { eventId: 101, moduleId: 61 }]],
   ['events/reset-module-progress', 'POST', { eventId: 101, moduleId: 51 }, [{ eventId: 901, moduleId: 951 }, { eventId: 102, moduleId: 951 }]],
   ['events/sync-course-progress', 'POST', { eventId: 101 }, [{ eventId: 901 }, { eventId: 102 }]],
   ['events/fetchBySubOrganization', 'GET', { sub_organizationId: '1' }, [{ sub_organizationId: '9' }, { sub_organizationId: 'x' }]],
@@ -203,19 +203,17 @@ test('an event\'s progress: only modules and activities of the organization\'s o
 
 test('saving a module\'s progress marks that module and its own activities, nothing else', async () => {
   reset();
-  await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, activities: [511, 611, 9511] });
+  await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, activityIds: [511, 611, 9511] });
   assert.deepEqual(store.tables.event_activity_progress.filter((row) => row.eventId === 101).map((row) => row.activityId), [511]);
   assert.deepEqual(store.tables.event_module_progress.filter((row) => row.eventId === 101).map((row) => row.moduleId), [51]);
   assert.deepEqual(store.tables.course_audit_logs.map((row) => [row.courseId, row.changedBy, row.changedByName]), [[5, 'user_a', 'Signed In']]);
 });
 
 test('ticks arrive under the name the agenda sends, and come back with the event\'s progress', async () => {
-  for (const list of ['activityIds', 'activities']) {
-    reset();
-    await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, [list]: [511, 512], completed: true });
-    const { body } = await call(A, 'events/get-progress', 'GET', { eventId: '101' });
-    assert.deepEqual([body.data.completedModules, body.data.completedActivities], [1, 2], list);
-  }
+  reset();
+  await call(A, 'events/save-module-progress', 'POST', { eventId: 101, moduleId: 51, activityIds: [511, 512], completed: true });
+  const { body } = await call(A, 'events/get-progress', 'GET', { eventId: '101' });
+  assert.deepEqual([body.data.completedModules, body.data.completedActivities], [1, 2]);
 });
 
 test('the course history page gets the name, not the account id', async () => {

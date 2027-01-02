@@ -262,7 +262,7 @@ const NavCollapse = ({ menu, level, parentId, setSelectedItems, selectedItems, s
             {(drawerOpen || (!drawerOpen && level !== 1)) && (
               <ListItemText
                 primary={
-                  <Typography variant="h6" color={selected === menu.id ? 'primary' : textColor}>
+                  <Typography sx={{ color: selected === menu.id ? 'primary.main' : textColor }} variant="h6">
                     {menu.title}
                   </Typography>
                 }
@@ -358,7 +358,12 @@ const NavCollapse = ({ menu, level, parentId, setSelectedItems, selectedItems, s
               )}
               <ListItemText
                 primary={
-                  <Typography variant="body1" color="inherit" sx={{ my: 'auto' }}>
+                  <Typography
+                    variant="body1"
+                    sx={{
+                      color: "inherit",
+                      my: 'auto'
+                    }}>
                     {menu.title}
                   </Typography>
                 }

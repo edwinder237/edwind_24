@@ -12,6 +12,7 @@
  */
 
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { STAYS, oneOf, optional, text } from '../../../../../lib/api/accepts.js';
 import prisma from '../../../../../lib/prisma';
 import { getStripe, getPriceIdForPlan } from '../../../../../lib/stripe/stripeService';
 import { NOT_THIS_ORGANIZATIONS, namesSomebodyElse } from '../../../../../lib/stripe/stripeEnvironment.js';
@@ -21,19 +22,19 @@ import { logFailure } from '../../../../../lib/errors/errorLog.js';
 
 export default createHandler({
   scope: 'platform',
+  accepts: {
+    PUT: {
+      query: { id: text('The organization\'s number') },
+      body: {
+        planId: oneOf('The plan', ['essential', 'professional', 'enterprise']),
+        interval: optional(oneOf('The billing period', ['monthly', 'annual']), { empty: STAYS })
+      }
+    }
+  },
   PUT: async (req, res) => {
     const { userId } = req.platformAdmin;
     const { id: orgId } = req.query;
     const { planId, interval } = req.body;
-
-    // Validate input
-    const validPlans = ['essential', 'professional', 'enterprise'];
-    if (!planId) {
-      return res.status(400).json({ error: 'planId is required' });
-    }
-    if (!validPlans.includes(planId)) {
-      return res.status(400).json({ error: `Invalid planId. Must be one of: ${validPlans.join(', ')}` });
-    }
 
     // Get current subscription for the target org
     const currentSubscription = await prisma.subscriptions.findUnique({

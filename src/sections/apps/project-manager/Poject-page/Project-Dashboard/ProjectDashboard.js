@@ -15,7 +15,7 @@ import {
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import MainCard from "components/MainCard";
-import { PROJECT_STATUS } from "constants";
+import { PROJECT_STATUS_CONFIG } from "constants";
 import { useSelector, useDispatch } from "store";
 import { openSnackbar } from 'store/reducers/snackbar';
 import { updateProjectInfo } from 'store/reducers/project/settings';
@@ -28,6 +28,7 @@ import { countProjectDays, readProjectDay } from 'utils/projectDays';
 import { differenceInCalendarDays } from 'date-fns';
 import useAgendaClock from 'hooks/useAgendaClock';
 import { readDay } from 'utils/days';
+import { refusalText } from 'utils/refusalText';
 
 // ==============================|| PROJECT DASHBOARD ||============================== //
 
@@ -70,8 +71,8 @@ const ProjectDashboard = ({ project, styles }) => {
     return <Box sx={{ p: 3 }}><Typography>Loading project...</Typography></Box>;
   }
   
-  // Available project statuses
-  const projectStatuses = Object.values(PROJECT_STATUS);
+  const statusOf = (saved) => PROJECT_STATUS_CONFIG.find(({ value }) => value === saved);
+  const shownStatus = statusOf(project.projectStatus);
 
   // Handle status menu open
   const handleStatusMenuOpen = (event) => {
@@ -85,6 +86,16 @@ const ProjectDashboard = ({ project, styles }) => {
 
   // Handle status change
   const handleStatusChange = async (newStatus) => {
+    const notUpdated = (failure) => dispatch(openSnackbar({
+      open: true,
+      message: refusalText(failure, 'Failed to update project status'),
+      variant: 'alert',
+      alert: {
+        color: 'error'
+      },
+      close: true
+    }));
+
     try {
       const response = await fetch(`/api/projects/update-status`, {
         method: 'PUT',
@@ -97,9 +108,9 @@ const ProjectDashboard = ({ project, styles }) => {
         }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
+      const data = await response.json();
 
+      if (response.ok) {
         // Update projectSettings store with new status
         // This will automatically update the derived selectors
         dispatch(updateProjectInfo({
@@ -111,7 +122,7 @@ const ProjectDashboard = ({ project, styles }) => {
         // Show success notification
         dispatch(openSnackbar({
           open: true,
-          message: `Project status updated to ${newStatus}`,
+          message: `Project status updated to ${statusOf(newStatus).label}`,
           variant: 'alert',
           alert: {
             color: 'success'
@@ -122,18 +133,10 @@ const ProjectDashboard = ({ project, styles }) => {
         // Close the status menu
         handleStatusMenuClose();
       } else {
-        throw new Error('Failed to update status');
+        notUpdated({ status: response.status, data });
       }
     } catch (error) {
-      dispatch(openSnackbar({
-        open: true,
-        message: 'Failed to update project status',
-        variant: 'alert',
-        alert: {
-          color: 'error'
-        },
-        close: true
-      }));
+      notUpdated(error);
     }
 
     handleStatusMenuClose();
@@ -233,32 +236,13 @@ const ProjectDashboard = ({ project, styles }) => {
     };
   };
 
-  // Helper function for status chip styles
-  const getStatusChipStyles = (status) => {
-    let palette;
-    switch (status) {
-      case 'Completed':
-        palette = theme.palette.success;
-        break;
-      case 'Active':
-        palette = theme.palette.primary;
-        break;
-      case 'Planning':
-        palette = theme.palette.info;
-        break;
-      case 'On Hold':
-        palette = theme.palette.warning;
-        break;
-      case 'Cancelled':
-        palette = theme.palette.error;
-        break;
-      default:
-        palette = theme.palette.primary;
-    }
-    
+  // Helper function for status chip styles. A chip without a colour of its own ("default") is grey
+  const getStatusChipStyles = (color = 'primary') => {
+    const palette = theme.palette[color] ?? theme.palette.secondary;
+
     return {
       bgcolor: palette.light,
-      color: palette.dark,
+      color: theme.palette.getContrastText(palette.light),
       fontWeight: 600,
       '&:hover': {
         bgcolor: palette.main,
@@ -273,9 +257,13 @@ const ProjectDashboard = ({ project, styles }) => {
       <Box sx={styles.flexBetween}>
         <Box sx={{ ...styles.flexCenter, gap: 1 }}>
           <Box sx={{ ...styles.colorDot, bgcolor: theme.palette[color].main }} />
-          <Typography variant="body2" fontWeight={500}>{label}</Typography>
+          <Typography variant="body2" sx={{
+            fontWeight: 500
+          }}>{label}</Typography>
         </Box>
-        <Typography variant="body2" fontWeight={700} color={theme.palette[color].main}>
+        <Typography variant="body2" sx={{ color: theme.palette[color].main,
+          fontWeight: 700
+        }}>
           {value === null ? NO_ATTENDANCE_YET : `${value}%`}
         </Typography>
       </Box>
@@ -326,12 +314,9 @@ const ProjectDashboard = ({ project, styles }) => {
 
   return (
     <Grid container spacing={3} sx={{ mb: 3 }}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Grid container sx={{ boxShadow: theme.shadows[4] }}>
           <Grid
-            item
-            xs={12}
-            md={8}
             sx={{
               background: `linear-gradient(135deg, ${theme.palette.grey[100]} 0%, ${theme.palette.grey[200]} 100%)`,
               position: 'relative',
@@ -340,8 +325,16 @@ const ProjectDashboard = ({ project, styles }) => {
               overflow: 'hidden',
               minHeight: matchDownSM ? 'auto' : 300
             }}
-          >
-            <Stack spacing={matchDownSM ? 1.5 : 3} height="100%" justifyContent="space-between">
+            size={{
+              xs: 12,
+              md: 8
+            }}>
+            <Stack
+              spacing={matchDownSM ? 1.5 : 3}
+              sx={{
+                height: "100%",
+                justifyContent: "space-between"
+              }}>
               {/* Header Section */}
               <Box>
                 <Box sx={{ 
@@ -360,14 +353,21 @@ const ProjectDashboard = ({ project, styles }) => {
                     alignItems: matchDownSM ? 'flex-start' : 'center',
                     width: matchDownSM ? '100%' : 'auto'
                   }}>
-                    <Typography variant={matchDownSM ? "h6" : "h3"} color="text.primary" fontWeight={700} sx={{ letterSpacing: '-0.5px', fontSize: matchDownSM ? '1.1rem' : 'inherit' }}>
+                    <Typography
+                      variant={matchDownSM ? "h6" : "h3"}
+                      sx={{
+                        color: "text.primary",
+                        fontWeight: 700,
+                        letterSpacing: '-0.5px',
+                        fontSize: matchDownSM ? '1.1rem' : 'inherit'
+                      }}>
                       {project?.title || 'Loading...'}
                     </Typography>
                     {project.training_recipient && (
-                      <Typography 
-                        variant="body2" 
-                        color="text.secondary"
-                        sx={{ 
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
                           display: matchDownSM ? 'block' : 'none',
                           mt: 0.5
                         }}
@@ -410,14 +410,14 @@ const ProjectDashboard = ({ project, styles }) => {
                     alignSelf: matchDownSM ? 'flex-start' : 'center'
                   }}>
                     <Chip 
-                      label={project.projectStatus || 'Active'} 
+                      label={shownStatus?.label ?? 'Active'}
                       size="small"
                       onClick={handleStatusMenuOpen}
                       sx={{
-                        ...getStatusChipStyles(project.projectStatus),
+                        ...getStatusChipStyles(shownStatus?.color),
                         cursor: 'pointer',
                         '&:hover': {
-                          ...getStatusChipStyles(project.projectStatus)['&:hover'],
+                          ...getStatusChipStyles(shownStatus?.color)['&:hover'],
                           transform: 'scale(1.05)',
                         },
                         transition: 'all 0.2s ease-in-out'
@@ -436,13 +436,9 @@ const ProjectDashboard = ({ project, styles }) => {
                         horizontal: 'center',
                       }}
                     >
-                      {projectStatuses.map((status) => (
-                        <MenuItem 
-                          key={status}
-                          onClick={() => handleStatusChange(status)}
-                          selected={status === (project.projectStatus || 'Active')}
-                        >
-                          {status}
+                      {PROJECT_STATUS_CONFIG.map(({ value, label }) => (
+                        <MenuItem key={value} onClick={() => handleStatusChange(value)} selected={value === shownStatus?.value}>
+                          {label}
                         </MenuItem>
                       ))}
                     </Menu>
@@ -450,7 +446,7 @@ const ProjectDashboard = ({ project, styles }) => {
                       <Chip 
                         label={projectDuration === 1 ? '1 day' : `${projectDuration} days`} 
                         size="small"
-                        sx={getStatusChipStyles('Completed')}
+                        sx={getStatusChipStyles('success')}
                       />
                     )}
                   </Box>
@@ -474,19 +470,36 @@ const ProjectDashboard = ({ project, styles }) => {
                     }}>
                       <Box sx={{ ...styles.flexCenter, gap: 1 }}>
                         <CalendarOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                        <Typography variant="body1" color="text.primary" fontWeight={500}>
+                        <Typography
+                          variant="body1"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 500
+                          }}>
                           {formatDate(getProjectStartDate()) || 'TBD'}
                         </Typography>
                       </Box>
-                      <Typography variant="body1" color="text.secondary" sx={{ fontWeight: 500 }}>—</Typography>
+                      <Typography
+                        variant="body1"
+                        sx={{
+                          color: "text.secondary",
+                          fontWeight: 500
+                        }}>—</Typography>
                       <Box sx={{ ...styles.flexCenter, gap: 1 }}>
                         <CalendarOutlined style={{ fontSize: 18, color: theme.palette.text.secondary }} />
-                        <Typography variant="body1" color="text.primary" fontWeight={500}>
+                        <Typography
+                          variant="body1"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 500
+                          }}>
                           {formatDate(getProjectEndDate()) || 'TBD'}
                         </Typography>
                       </Box>
                     </Box>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Lead: {getMainInstructor()}
                     </Typography>
                   </Box>
@@ -501,28 +514,49 @@ const ProjectDashboard = ({ project, styles }) => {
                     {!matchDownSM && (
                       <Box sx={{ ...styles.flexCenter, gap: 3 }}>
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.participants}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Participants
                           </Typography>
                         </Box>
                         <Divider orientation="vertical" flexItem sx={{ bgcolor: theme.palette.divider }} />
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.sessions}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Sessions
                           </Typography>
                         </Box>
                         <Divider orientation="vertical" flexItem sx={{ bgcolor: theme.palette.divider }} />
                         <Box sx={styles.statBox}>
-                          <Typography variant="h6" color="text.primary" fontWeight={700}>
+                          <Typography
+                            variant="h6"
+                            sx={{
+                              color: "text.primary",
+                              fontWeight: 700
+                            }}>
                             {projectMetrics.groups}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             Groups
                           </Typography>
                         </Box>
@@ -532,10 +566,17 @@ const ProjectDashboard = ({ project, styles }) => {
                     {/* Progress Text - Hide on mobile */}
                     {!matchDownSM && (
                       <Box sx={{ textAlign: 'right' }}>
-                        <Typography variant="h5" color="text.primary" fontWeight={600}>
+                        <Typography
+                          variant="h5"
+                          sx={{
+                            color: "text.primary",
+                            fontWeight: 600
+                          }}>
                           {Math.round(progressMetrics.overall)}% Complete
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {daysLeft > 0 
                             ? `${daysLeft} days left` 
                             : getProjectStartDate() && getProjectEndDate() 
@@ -579,7 +620,12 @@ const ProjectDashboard = ({ project, styles }) => {
             </Stack>
           </Grid>
           
-          <Grid item xs={12} md={4} sx={{ display: { xs: 'none', md: 'block' } }}>
+          <Grid
+            sx={{ display: { xs: 'none', md: 'block' } }}
+            size={{
+              xs: 12,
+              md: 4
+            }}>
             <MainCard 
               sx={{ 
                 borderRadius: 0,
@@ -591,9 +637,17 @@ const ProjectDashboard = ({ project, styles }) => {
                 border: `1px solid ${theme.palette.divider}`
               }}
             >
-              <Stack spacing={3} height="100%">
+              <Stack spacing={3} sx={{
+                height: "100%"
+              }}>
                 <Box>
-                  <Typography variant="h6" gutterBottom fontWeight={600} color="text.primary">
+                  <Typography
+                    variant="h6"
+                    gutterBottom
+                    sx={{
+                      fontWeight: 600,
+                      color: "text.primary"
+                    }}>
                     Progress Analytics
                   </Typography>
                   <Divider />

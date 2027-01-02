@@ -5,7 +5,7 @@ import Image from 'next/image';
 
 // material-ui
 import { useTheme } from '@mui/material/styles';
-import { Box, Button, Grid, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography, useMediaQuery } from '@mui/material';
 
 // third party
 import { useTimer } from 'react-timer-hook';
@@ -26,7 +26,11 @@ const TimerBox = ({ count, label }) => {
 
   return (
     <MainCard content={false} sx={{ width: { xs: 60, sm: 80 } }}>
-      <Stack justifyContent="center" alignItems="center">
+      <Stack
+        sx={{
+          justifyContent: "center",
+          alignItems: "center"
+        }}>
         <Box sx={{ py: 1.75 }}>
           <Typography variant={matchDownSM ? 'h4' : 'h2'}>{count}</Typography>
         </Box>
@@ -58,12 +62,27 @@ function ComingSoon() {
 
   return (
     <Page title="Coming Soon">
-      <Grid container spacing={4} direction="column" alignItems="center" justifyContent="center" sx={{ minHeight: '100vh', py: 2 }}>
-        <Grid item xs={12}>
+      <Stack
+        sx={{
+          alignItems: "center",
+          justifyContent: "center",
+          mt: -4,
+          ml: -4,
+          width: 'calc(100% + 32px)',
+          minHeight: '100vh',
+          py: 2
+        }}>
+        <Box sx={{ pt: 4, pl: 4 }}>
           <Image src={coming} alt="mantis" layout="fixed" width={matchDownSM ? 360 : 490} height={matchDownSM ? 310 : 420} />
-        </Grid>
-        <Grid item xs={12}>
-          <Stack spacing={1} justifyContent="center" alignItems="center" sx={{ mt: 4 }}>
+        </Box>
+        <Box sx={{ pt: 4, pl: 4 }}>
+          <Stack
+            spacing={1}
+            sx={{
+              justifyContent: "center",
+              alignItems: "center",
+              mt: 4
+            }}>
             <Typography variant="h1" align="center">
               Coming Soon
             </Typography>
@@ -71,9 +90,15 @@ function ComingSoon() {
               Something new is on its way
             </Typography>
           </Stack>
-        </Grid>
-        <Grid item xs={12} sx={{ width: { xs: '90%', md: '40%' } }}>
-          <Stack direction="row" alignItems="center" justifyContent="center" spacing={{ xs: 1, sm: 2 }}>
+        </Box>
+        <Box sx={{ pt: 4, pl: 4, width: { xs: '90%', md: '40%' } }}>
+          <Stack
+            direction="row"
+            spacing={{ xs: 1, sm: 2 }}
+            sx={{
+              alignItems: "center",
+              justifyContent: "center"
+            }}>
             <TimerBox count={days} label="day" />
             <Typography variant="h1"> : </Typography>
             <TimerBox count={hours} label="hour" />
@@ -82,8 +107,8 @@ function ComingSoon() {
             <Typography variant="h1"> : </Typography>
             <TimerBox count={seconds} label="sec" />
           </Stack>
-        </Grid>
-        <Grid item xs={12} sx={{ width: { width: 380, md: '40%', lg: '30%' } }}>
+        </Box>
+        <Box sx={{ pt: 4, pl: 4, width: { width: 380, md: '40%', lg: '30%' } }}>
           <Stack spacing={2} sx={{ mt: 2 }}>
             <Typography color="textSecondary" align="center">
               Get Nitified when we Launch
@@ -95,8 +120,8 @@ function ComingSoon() {
               </Button>
             </Stack>
           </Stack>
-        </Grid>
-      </Grid>
+        </Box>
+      </Stack>
     </Page>
   );
 }

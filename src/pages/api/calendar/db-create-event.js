@@ -1,38 +1,47 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { requireDate, requireId } from '../../../lib/api/requestFields.js';
-import { NotFoundError, ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
-import { scopedFindUnique } from '../../../lib/prisma/scopedQueries.js';
+import { LONG, day, id, optional, recordOf, text, yesNo } from '../../../lib/api/accepts.js';
+import { ValidationError, ForbiddenError } from '../../../lib/errors/index.js';
+import { requireProject } from '../../../lib/api/orgGuards.js';
 import { getOrgSubscription } from '../../../lib/features/subscriptionService';
 import { canAccessFeature } from '../../../lib/features/featureAccess';
 import { createAuditLog } from '../../../lib/utils/auditLog';
-import { signedInName } from '../../../lib/api/signedInPerson.js';
+import { signedInName, whoHasCalendar } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { readEventLinks, verifyEventLinks } from '../../../lib/calendar/eventLinks';
 import { requireOrder } from '../../../lib/calendar/eventTimes.js';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
+// The window also sends the place, who teaches it and what it knows of the course: none of these is kept here
+const NEW_EVENT = {
+  title: optional(text('The title'), { empty: '' }),
+  description: optional(text('The description', { max: LONG })),
+  eventType: optional(text('The kind of event')),
+  start: day('The start'),
+  end: day('The end'),
+  allDay: optional(yesNo('"All day"')),
+  color: optional(text('The colour')),
+  textColor: optional(text('The colour of the text')),
+  timezone: optional(text('The time zone')),
+  deliveryMode: optional(text('In person or remote')),
+  meetingLink: optional(text('The link to the meeting')),
+  courseId: optional(id('The course\'s number')),
+  supportActivityId: optional(id('The support activity\'s number')),
+  roomId: optional(id('The room\'s number')),
+};
+
 export default createHandler({
+  accepts: { POST: { body: { projectId: id('The project\'s number'), newEvent: recordOf('The event', NEW_EVENT) } } },
   POST: async (req, res) => {
-    const { newEvent } = req.body;
-    const projectId = requireId(req.body.projectId, 'The project\'s number');
-    if (newEvent === null || typeof newEvent !== 'object') throw new ValidationError('The event is missing');
-    if (typeof newEvent.title !== 'string') throw new ValidationError('The title is missing');
-    const [start, end] = [requireDate(newEvent.start, 'The start'), requireDate(newEvent.end, 'The end')];
+    const { newEvent, projectId } = req.body;
+    if (newEvent.title === undefined) throw new ValidationError('The title is missing');
+    const { start, end } = newEvent;
     requireOrder(start, end);
 
-    // Verify the project belongs to the user's organization
-    const project = await scopedFindUnique(req.orgContext, 'projects', {
-      where: { id: projectId },
-    });
-
-    if (!project) {
-      throw new NotFoundError('Project not found');
-    }
+    const project = await requireProject(req, projectId, { select: { title: true } });
 
     // The course, support activity and room must be the organisation's own
     const links = readEventLinks(newEvent);
-    await verifyEventLinks(prisma, req.orgContext.subOrganizationIds, links);
+    await verifyEventLinks(req.db, links);
 
     // Check event_management feature access
     const subscription = await getOrgSubscription(req.orgContext.organizationId);
@@ -52,7 +61,7 @@ export default createHandler({
       eventType: newEvent.eventType || 'other',
       start,
       end,
-      allDay: newEvent.allDay === true,
+      allDay: newEvent.allDay ?? false,
       color: newEvent.color,
       textColor: newEvent.textColor,
       backgroundColor: '#4285F4',
@@ -63,19 +72,17 @@ export default createHandler({
       deliveryMode: newEvent.deliveryMode || 'in_person',
       meetingLink: newEvent.meetingLink || null,
       extendedProps: {},
-      project: { connect: { id: projectId } },
-      ...(links.courseId && { course: { connect: { id: links.courseId } } }),
-      ...(links.supportActivityId && { supportActivity: { connect: { id: links.supportActivityId } } }),
-      ...(links.roomId && { room: { connect: { id: links.roomId } } })
+      projectId,
+      ...links
     };
 
-    const createdEvent = await prisma.events.create({
+    const createdEvent = await req.db.events.create({
       data: event,
     });
 
     // Log audit entry if event is linked to a course
     if (links.courseId) {
-      await createAuditLog(prisma, {
+      await createAuditLog(req.db, {
         courseId: links.courseId,
         entityType: 'event',
         entityId: createdEvent.id,
@@ -83,8 +90,8 @@ export default createHandler({
         metadata: {
           title: newEvent.title,
           eventType: newEvent.eventType || 'other',
-          start: newEvent.start,
-          end: newEvent.end,
+          start: start.toISOString(),
+          end: end.toISOString(),
           projectId,
           projectTitle: project.title || 'Unknown Project',
           deliveryMode: newEvent.deliveryMode || 'in_person',
@@ -94,12 +101,8 @@ export default createHandler({
       });
     }
 
-    // Single query: resolve user and check for active calendar integrations
-    const dbUser = await prisma.user.findUnique({
-      where: { workos_user_id: req.orgContext.userId },
-      select: { id: true, calendar_integrations: { where: { isActive: true, OR: [{ lastSyncError: null }, { lastSyncError: { not: { contains: 'invalid_grant' } } }] }, select: { id: true }, take: 1 } },
-    });
-    const calendarSyncTriggered = dbUser?.calendar_integrations?.length > 0;
+    const dbUser = await whoHasCalendar(req);
+    const calendarSyncTriggered = dbUser !== null;
 
     res.status(200).json({
       message: `${newEvent.title} Event created and saved to database`,

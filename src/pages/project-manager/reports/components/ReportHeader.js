@@ -28,17 +28,36 @@ const ReportHeader = ({
   loading
 }) => {
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <MainCard>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={3}>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={3}
+          sx={{
+            alignItems: { xs: 'stretch', sm: 'center' },
+            justifyContent: "space-between"
+          }}>
           <Box sx={{ flex: 1 }}>
-            <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 1 }}>
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{
+                alignItems: "center",
+                mb: 1
+              }}>
               <AnalyticsOutlined color="primary" sx={{ fontSize: 32 }} />
-              <Typography variant="h3" fontWeight="bold">
+              <Typography variant="h3" sx={{
+                fontWeight: "bold"
+              }}>
                 Training Analytics
               </Typography>
             </Stack>
-            <Typography variant="h6" color="text.secondary" fontWeight={400}>
+            <Typography
+              variant="h6"
+              sx={{
+                color: "text.secondary",
+                fontWeight: 400
+              }}>
               Comprehensive reporting on training completion, participant progress, and performance metrics
             </Typography>
             {showResults && (
@@ -50,7 +69,7 @@ const ReportHeader = ({
             )}
           </Box>
           <Box>
-            <Stack direction="row" spacing={2}>
+            <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
               <Badge badgeContent={getActiveFilterCount()} color="secondary">
                 <Button
                   variant="outlined"

@@ -138,14 +138,14 @@ const TimezoneSelect = ({
           helperText={helperText}
         />
       )}
-      ListboxProps={{
+      slotProps={{ listbox: {
         sx: {
           maxHeight: 350,
           '& .MuiAutocomplete-groupUl': {
             padding: 0
           }
         }
-      }}
+      } }}
       fullWidth={fullWidth}
       autoHighlight
       openOnFocus

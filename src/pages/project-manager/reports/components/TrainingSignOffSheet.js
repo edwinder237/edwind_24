@@ -28,7 +28,12 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Typography variant="h6">Training Sign-off Sheet</Typography>
           <Stack direction="row" spacing={1}>
             <Button variant="outlined" startIcon={<PrintOutlined />} onClick={handlePrint}>
@@ -42,8 +47,15 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
         <Box sx={{ p: 2, '@media print': { p: 0 } }}>
           <Paper sx={{ p: 3, border: '1px solid #ddd' }}>
             <Box sx={{ textAlign: 'center', mb: 4 }}>
-              <Typography variant="h4" fontWeight="bold">TRAINING COMPLETION CERTIFICATE</Typography>
-              <Typography variant="h6" color="text.secondary" sx={{ mt: 1 }}>
+              <Typography variant="h4" sx={{
+                fontWeight: "bold"
+              }}>TRAINING COMPLETION CERTIFICATE</Typography>
+              <Typography
+                variant="h6"
+                sx={{
+                  color: "text.secondary",
+                  mt: 1
+                }}>
                 Training Sign-off Sheet
               </Typography>
               {data?.note && (
@@ -55,27 +67,43 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
             
             <Typography variant="h6" gutterBottom>Training Details</Typography>
             <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={6}>
-                <Typography variant="body2" color="text.secondary">Course Name:</Typography>
-                <Typography variant="body1" fontWeight="bold">
+              <Grid size={6}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Course Name:</Typography>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
                   {data?.courseName || 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
-                <Typography variant="body2" color="text.secondary">Duration:</Typography>
-                <Typography variant="body1" fontWeight="bold">
+              <Grid size={6}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Duration:</Typography>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
                   {data?.duration ? `${data.duration} minutes` : 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
-                <Typography variant="body2" color="text.secondary">Instructor:</Typography>
-                <Typography variant="body1" fontWeight="bold">
+              <Grid size={6}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Instructor:</Typography>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
                   {data?.instructor || 'N/A'}
                 </Typography>
               </Grid>
-              <Grid item xs={6}>
-                <Typography variant="body2" color="text.secondary">Date:</Typography>
-                <Typography variant="body1" fontWeight="bold">
+              <Grid size={6}>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Date:</Typography>
+                <Typography variant="body1" sx={{
+                  fontWeight: "bold"
+                }}>
                   {data?.completionDate || 'N/A'}
                 </Typography>
               </Grid>
@@ -123,15 +151,21 @@ const TrainingSignOffSheet = ({ open, onClose, data }) => {
 
             <Box sx={{ mt: 4, pt: 2, borderTop: '1px solid #ddd' }}>
               <Grid container spacing={4}>
-                <Grid item xs={6}>
-                  <Typography variant="body2" color="text.secondary">Instructor Signature:</Typography>
+                <Grid size={6}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>Instructor Signature:</Typography>
                   <Box sx={{ height: 40, borderBottom: '1px solid #ddd', mt: 1 }}></Box>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {data?.instructor || 'Instructor Name'}
                   </Typography>
                 </Grid>
-                <Grid item xs={6}>
-                  <Typography variant="body2" color="text.secondary">Date:</Typography>
+                <Grid size={6}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>Date:</Typography>
                   <Box sx={{ height: 40, borderBottom: '1px solid #ddd', mt: 1 }}></Box>
                 </Grid>
               </Grid>

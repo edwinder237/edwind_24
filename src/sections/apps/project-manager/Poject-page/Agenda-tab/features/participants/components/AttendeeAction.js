@@ -50,13 +50,15 @@ const AttendeeAction = ({ index }) => {
           vertical: 'top',
           horizontal: 'right'
         }}
-        MenuListProps={{
-          'aria-labelledby': `chat-action-button-${index}`
-        }}
         sx={{
           p: 0,
           '& .MuiMenu-list': {
             p: 0
+          }
+        }}
+        slotProps={{
+          list: {
+            'aria-labelledby': `chat-action-button-${index}`
           }
         }}
       >

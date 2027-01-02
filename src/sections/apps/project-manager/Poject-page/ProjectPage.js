@@ -111,9 +111,9 @@ const ProjectPage = ({ projectId }) => {
             {/* Toggle Switch */}
             <Stack
               direction="row"
-              alignItems="center"
               spacing={1}
               sx={{
+              alignItems: "center",
                 mb: showDashboard ? 2 : 0,
                 py: 1,
                 px: 1.5,
@@ -123,7 +123,12 @@ const ProjectPage = ({ projectId }) => {
               }}
             >
               <Dashboard sx={{ fontSize: 20, color: theme.palette.primary.main }} />
-              <Typography variant="body2" fontWeight={500} color="text.secondary">
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 500,
+                color: "text.secondary"
+              }}>
                 Show Dashboard
               </Typography>
               <Switch

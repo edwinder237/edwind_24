@@ -183,7 +183,13 @@ const EventCard = React.memo(({
       >
         <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
           {/* Header with title and menu */}
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" mb={1}>
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              mb: 1
+            }}>
             <Typography 
               variant="h6" 
               sx={{ 
@@ -225,9 +231,13 @@ const EventCard = React.memo(({
           {showDetails && (
             <Stack spacing={1}>
               {/* Time and duration */}
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <AccessTime sx={{ fontSize: '1rem', color: theme.palette.text.secondary }} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {formatTime(event.start_time)} - {formatTime(event.end_time)}
                   {formattedDuration && ` (${formattedDuration})`}
                 </Typography>
@@ -235,25 +245,33 @@ const EventCard = React.memo(({
 
               {/* Location / Meeting Link */}
               {event.deliveryMode === 'remote' && event.meetingLink ? (
-                <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <Videocam sx={{ fontSize: '1rem', color: theme.palette.info.main }} />
                   <Typography
                     variant="body2"
-                    color="info.main"
                     noWrap
                     component="a"
                     href={event.meetingLink}
                     target="_blank"
                     rel="noopener noreferrer"
-                    sx={{ textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}
-                  >
+                    sx={{
+                      color: "info.main",
+                      textDecoration: 'none',
+                      '&:hover': { textDecoration: 'underline' }
+                    }}>
                     Meeting Link
                   </Typography>
                 </Stack>
               ) : event.location ? (
-                <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <LocationOn sx={{ fontSize: '1rem', color: theme.palette.text.secondary }} />
-                  <Typography variant="body2" color="text.secondary" noWrap>
+                  <Typography variant="body2" noWrap sx={{
+                    color: "text.secondary"
+                  }}>
                     {event.location}
                   </Typography>
                 </Stack>
@@ -261,9 +279,13 @@ const EventCard = React.memo(({
 
               {/* Participants/Groups info */}
               {(totalParticipantCount > 0 || event.groups?.length > 0) && (
-                <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+                }}>
                   <Group sx={{ fontSize: '1rem', color: theme.palette.text.secondary }} />
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {totalParticipantCount} participant{totalParticipantCount !== 1 ? 's' : ''}
                     {event.groups?.length > 0 && (
                       <span style={{ marginLeft: 4 }}>

@@ -3,7 +3,7 @@ import { forwardRef } from 'react';
 
 // material-ui
 import MuiIconButton from '@mui/material/IconButton';
-import { alpha, styled, useTheme } from '@mui/material/styles';
+import { alpha, styled } from '@mui/material/styles';
 
 // project imports
 import getColors from 'utils/getColors';
@@ -140,10 +140,9 @@ const IconButtonStyle = styled(MuiIconButton, { shouldForwardProp: (prop) => pro
 // ==============================|| EXTENDED - ICON BUTTON ||============================== //
 
 const IconButton = forwardRef(({ variant = 'text', shape = 'square', children, color = 'primary', ...others }, ref) => {
-  const theme = useTheme();
 
   return (
-    <IconButtonStyle ref={ref} disableRipple variant={variant} shape={shape} theme={theme} color={color} {...others}>
+    <IconButtonStyle ref={ref} disableRipple variant={variant} shape={shape} color={color} {...others}>
       {children}
     </IconButtonStyle>
   );

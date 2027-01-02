@@ -40,7 +40,9 @@ const SignInAgain = () => {
       {isDone && (
         <>
           <Typography variant="h3">You are signed in</Typography>
-          <Typography color="text.secondary">You can close this window and go back to your page.</Typography>
+          <Typography sx={{
+            color: "text.secondary"
+          }}>You can close this window and go back to your page.</Typography>
         </>
       )}
       {!isDone && !hasFailed && <CircularProgress />}

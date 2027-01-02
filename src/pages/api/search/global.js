@@ -22,14 +22,15 @@
  * }
  */
 
-import prisma from "../../../lib/prisma";
+import { text } from '../../../lib/api/accepts.js';
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
+import { holds } from '../../../lib/prisma/typedText.js';
 
 const RESULTS_PER_TYPE = 5;
 
 export default createHandler({
   scope: 'org',
+  accepts: { GET: { query: { q: text('The search') } } },
   GET: async (req, res) => {
     const { orgContext } = req;
     const { q: query } = req.query;
@@ -43,7 +44,7 @@ export default createHandler({
     }
 
     // Validate query
-    if (!query || query.trim().length < 2) {
+    if (query.trim().length < 2) {
       return res.status(400).json({
         error: 'Search query must be at least 2 characters'
       });
@@ -51,14 +52,14 @@ export default createHandler({
 
     const searchTerm = query.trim();
     // Run all searches in parallel for performance
-    // MULTI-TENANCY: Each query is scoped to user's subOrganizationIds
+    // MULTI-TENANCY: req.db keeps each query to the signed-in organization
     const [projects, courses, curriculums, participants] = await Promise.all([
-      // Search Projects (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'projects', {
+      // Search Projects
+      req.db.projects.findMany({
         where: {
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { summary: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { summary: holds(searchTerm) }
           ]
         },
         select: {
@@ -72,14 +73,14 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Courses (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'courses', {
+      // Search Courses
+      req.db.courses.findMany({
         where: {
           isActive: true,
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { summary: { contains: searchTerm, mode: 'insensitive' } },
-            { code: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { summary: holds(searchTerm) },
+            { code: holds(searchTerm) }
           ]
         },
         select: {
@@ -93,12 +94,12 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Curriculums (uses scopedFindMany which adds sub_organizationId filter)
-      scopedFindMany(orgContext, 'curriculums', {
+      // Search Curriculums
+      req.db.curriculums.findMany({
         where: {
           OR: [
-            { title: { contains: searchTerm, mode: 'insensitive' } },
-            { description: { contains: searchTerm, mode: 'insensitive' } }
+            { title: holds(searchTerm) },
+            { description: holds(searchTerm) }
           ]
         },
         select: {
@@ -111,8 +112,7 @@ export default createHandler({
         orderBy: { createdAt: 'desc' }
       }),
 
-      // Search Participants (custom query - participants table uses 'sub_organization' field, not 'sub_organizationId')
-      // MULTI-TENANCY: Explicitly filter by sub_organization to match user's accessible orgs
+      // Search Participants
       // Supports full name search by splitting terms and matching each part against firstName OR lastName
       (async () => {
         const searchParts = searchTerm.split(/\s+/).filter(part => part.length > 0);
@@ -124,27 +124,25 @@ export default createHandler({
         if (searchParts.length > 1) {
           // Multi-word search: each part must match firstName OR lastName
           participantWhere = {
-            sub_organization: { in: orgContext.subOrganizationIds },
             AND: searchParts.map(part => ({
               OR: [
-                { firstName: { contains: part, mode: 'insensitive' } },
-                { lastName: { contains: part, mode: 'insensitive' } }
+                { firstName: holds(part) },
+                { lastName: holds(part) }
               ]
             }))
           };
         } else {
           // Single word: match firstName, lastName, or email
           participantWhere = {
-            sub_organization: { in: orgContext.subOrganizationIds },
             OR: [
-              { firstName: { contains: searchTerm, mode: 'insensitive' } },
-              { lastName: { contains: searchTerm, mode: 'insensitive' } },
-              { email: { contains: searchTerm, mode: 'insensitive' } }
+              { firstName: holds(searchTerm) },
+              { lastName: holds(searchTerm) },
+              { email: holds(searchTerm) }
             ]
           };
         }
 
-        return prisma.participants.findMany({
+        return req.db.participants.findMany({
           where: participantWhere,
           select: {
             id: true,

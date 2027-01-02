@@ -13,7 +13,7 @@ import { Box, Stack, Typography } from "@mui/material";
 // Project imports
 import MainCard from "components/MainCard";
 import useAgendaClock from 'hooks/useAgendaClock';
-import { calculateCourseDurationFromModules } from 'utils/durationCalculations';
+import { courseMinutes } from 'utils/durationCalculations';
 
 // Debounce utility function for API calls
 const debounce = (func, wait) => {
@@ -292,11 +292,11 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
     switch (eventType) {
       case "course":
         if (course) {
-          const calculatedDuration = calculateCourseDurationFromModules(course.modules || []);
+          const minutes = courseMinutes(course.modules);
           setScheduleState(prevState => ({
             ...prevState,
             ...baseState,
-            courseTitle: `${calculatedDuration}min | ${eventTitle} | ${course.title}`,
+            courseTitle: `${minutes > 0 ? `${minutes}min | ` : ''}${eventTitle} | ${course.title}`,
             course: course,
             modules: course.modules || [],
             activities: course.modules?.flatMap(m => m.activities || []) || [],
@@ -374,7 +374,13 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
                 <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
                   {scheduleState.selectedEvent.title}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.6 }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "text.secondary",
+                    mb: 3,
+                    lineHeight: 1.6
+                  }}>
                   {scheduleState.selectedEvent.eventType === 'other' 
                     ? 'This is a general event that does not require participant management.' 
                     : 'This event type does not support participant management.'
@@ -387,7 +393,9 @@ const EventDetailsSection = ({ selectedDate, selectedEventId, project, available
                   border: '1px solid',
                   borderColor: 'divider'
                 }}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     <strong>Time:</strong> {clock.print(scheduleState.selectedEvent.start, {}, [])} - {clock.print(scheduleState.selectedEvent.end, {}, [])}
                   </Typography>
                 </Box>

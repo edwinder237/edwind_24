@@ -30,7 +30,9 @@ export default function TryAgainScreen() {
       {retrying ? (
         <>
           <CircularProgress />
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             Reconnecting...
           </Typography>
         </>
@@ -39,7 +41,13 @@ export default function TryAgainScreen() {
           <Typography variant="h6" sx={{ fontWeight: 600 }}>
             Service temporarily unavailable
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 400, textAlign: 'center' }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              maxWidth: 400,
+              textAlign: 'center'
+            }}>
             We&apos;re having trouble reaching the server. This is usually temporary.
           </Typography>
           <Button variant="contained" onClick={handleRetry} sx={{ mt: 1 }}>

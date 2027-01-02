@@ -1,22 +1,55 @@
-import prisma from "../../../lib/prisma";
 import { createHandler } from '../../../lib/api/createHandler';
+import { LONG, STAYS, id, listOf, oneOf, optional, recordOf, text } from '../../../lib/api/accepts.js';
 import { requireProject } from '../../../lib/api/orgGuards.js';
-import { toRecordId } from '../../../lib/prisma/tenancy.js';
+
+const ofProject = { projectId: id('The project\'s number') };
+const oneItem = { ...ofProject, id: id('The item\'s number') };
+
+const type = oneOf('The kind', ['issue', 'question']);
+const priority = oneOf('The priority', ['low', 'medium', 'high']);
+const title = text('The title');
+const texts = {
+  description: optional(text('The description', { max: LONG })),
+  reportedBy: optional(text('Who reported it')),
+  notes: optional(text('The notes', { max: LONG }))
+};
+const newItem = { type: optional(type), priority: optional(priority), title, ...texts };
 
 export default createHandler({
   scope: 'org',
+  accepts: {
+    GET: { query: ofProject },
+    // Several items, or one: in a record of its own or as the fields themselves
+    POST: {
+      query: ofProject,
+      body: {
+        ...newItem,
+        title: optional(title),
+        item: optional(recordOf('The item', newItem)),
+        items: optional(listOf('The list of items', recordOf('an item', newItem)))
+      }
+    },
+    PUT: {
+      query: oneItem,
+      body: {
+        ...texts,
+        type: optional(type, { empty: STAYS }),
+        priority: optional(priority, { empty: STAYS }),
+        title: optional(title, { empty: STAYS }),
+        status: optional(oneOf('The state', ['open', 'in_progress', 'resolved']), { empty: STAYS })
+      }
+    },
+    DELETE: { query: oneItem }
+  },
 
   GET: async (req, res) => {
     const { projectId } = req.query;
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
     // Fetch all parking lot items for a project
-    const items = await prisma.parking_lot_items.findMany({
+    const items = await req.db.parking_lot_items.findMany({
       where: {
         projectId: project.id
       },
@@ -31,9 +64,6 @@ export default createHandler({
 
   POST: async (req, res) => {
     const { projectId } = req.query;
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
@@ -42,8 +72,8 @@ export default createHandler({
     const { items: newItems, item: singleItem } = req.body;
 
     // Handle bulk create (multiple items)
-    if (newItems && Array.isArray(newItems)) {
-      const createdItems = await prisma.parking_lot_items.createMany({
+    if (newItems) {
+      const createdItems = await req.db.parking_lot_items.createMany({
         data: newItems.map(item => ({
           projectId: project.id,
           type: item.type || 'issue',
@@ -59,7 +89,7 @@ export default createHandler({
       });
 
       // Fetch the created items to return them
-      const allItems = await prisma.parking_lot_items.findMany({
+      const allItems = await req.db.parking_lot_items.findMany({
         where: {
           projectId: project.id
         },
@@ -79,11 +109,7 @@ export default createHandler({
     if (singleItem || req.body.title) {
       const itemData = singleItem || req.body;
 
-      if (!itemData.title) {
-        return res.status(400).json({ error: 'Title is required' });
-      }
-
-      const createdItem = await prisma.parking_lot_items.create({
+      const createdItem = await req.db.parking_lot_items.create({
         data: {
           projectId: project.id,
           type: itemData.type || 'issue',
@@ -106,44 +132,13 @@ export default createHandler({
 
   PUT: async (req, res) => {
     const { projectId, id } = req.query;
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
-    // Update a parking lot item
-    if (!id) {
-      return res.status(400).json({ error: 'Item ID is required for update' });
-    }
-
-    const updateData = req.body;
-
-    // Build update object with only provided fields
-    const updateFields = {};
-    if (updateData.type !== undefined) updateFields.type = updateData.type;
-    if (updateData.title !== undefined) updateFields.title = updateData.title;
-    if (updateData.description !== undefined) updateFields.description = updateData.description;
-    if (updateData.priority !== undefined) updateFields.priority = updateData.priority;
-    if (updateData.status !== undefined) {
-      updateFields.status = updateData.status;
-      // Auto-set solvedDate when marking as resolved
-      if (updateData.status === 'resolved') {
-        updateFields.solvedDate = new Date();
-      } else if (updateData.status !== 'resolved') {
-        updateFields.solvedDate = null;
-      }
-    }
-    if (updateData.reportedBy !== undefined) updateFields.reportedBy = updateData.reportedBy;
-    if (updateData.notes !== undefined) updateFields.notes = updateData.notes;
-
-    updateFields.updatedBy = req.orgContext.userId;
-
     // The item must be one of this project's
-    const itemId = toRecordId(id);
-    const item = itemId === null ? null : await prisma.parking_lot_items.findFirst({
-      where: { id: itemId, projectId: project.id },
+    const item = await req.db.parking_lot_items.findFirst({
+      where: { id, projectId: project.id },
       select: { id: true }
     });
 
@@ -151,11 +146,23 @@ export default createHandler({
       return res.status(404).json({ error: 'Item not found' });
     }
 
-    const updatedItem = await prisma.parking_lot_items.update({
+    const { type, title, description, priority, status, reportedBy, notes } = req.body;
+    const updatedItem = await req.db.parking_lot_items.update({
       where: {
         id: item.id
       },
-      data: updateFields
+      data: {
+        type,
+        title,
+        description,
+        priority,
+        status,
+        reportedBy,
+        notes,
+        // The day on which it was solved goes with its state
+        ...(status && { solvedDate: status === 'resolved' ? new Date() : null }),
+        updatedBy: req.orgContext.userId
+      }
     });
 
     return res.status(200).json(updatedItem);
@@ -163,22 +170,13 @@ export default createHandler({
 
   DELETE: async (req, res) => {
     const { projectId, id } = req.query;
-    if (!projectId) {
-      return res.status(400).json({ error: 'Project ID is required' });
-    }
 
     // The project must be one of the caller's organization
     const project = await requireProject(req, projectId, { select: { id: true } });
 
-    // Delete a parking lot item
-    if (!id) {
-      return res.status(400).json({ error: 'Item ID is required for delete' });
-    }
-
     // The item must be one of this project's
-    const itemId = toRecordId(id);
-    const item = itemId === null ? null : await prisma.parking_lot_items.findFirst({
-      where: { id: itemId, projectId: project.id },
+    const item = await req.db.parking_lot_items.findFirst({
+      where: { id, projectId: project.id },
       select: { id: true }
     });
 
@@ -186,7 +184,7 @@ export default createHandler({
       return res.status(404).json({ error: 'Item not found' });
     }
 
-    await prisma.parking_lot_items.delete({
+    await req.db.parking_lot_items.delete({
       where: {
         id: item.id
       }

@@ -115,7 +115,9 @@ const PerformanceMonitor = () => {
           <Box sx={{ fontSize: '0.75rem' }}>
             {/* Memory Usage */}
             <Box sx={{ mb: 2 }}>
-              <Typography variant="caption" display="block">
+              <Typography variant="caption" sx={{
+                display: "block"
+              }}>
                 Memory Usage: {metrics.memoryUsage} MB
               </Typography>
               <LinearProgress 
@@ -128,7 +130,9 @@ const PerformanceMonitor = () => {
 
             {/* Cache Performance */}
             <Box sx={{ mb: 2 }}>
-              <Typography variant="caption" display="block">
+              <Typography variant="caption" sx={{
+                display: "block"
+              }}>
                 Cache Hit Rate: {cacheHitRate}% ({metrics.cacheHits} hits, {metrics.cacheMisses} misses)
               </Typography>
               <LinearProgress 
@@ -142,7 +146,9 @@ const PerformanceMonitor = () => {
             {/* Recent Render Times */}
             {metrics.renderTimes.length > 0 && (
               <Box>
-                <Typography variant="caption" display="block" gutterBottom>
+                <Typography variant="caption" gutterBottom sx={{
+                  display: "block"
+                }}>
                   Recent Render Times:
                 </Typography>
                 <Table size="small" sx={{ fontSize: '0.7rem' }}>

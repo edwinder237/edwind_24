@@ -386,7 +386,14 @@ const RoomLayoutReference = ({ rooms = [] }) => {
         {layouts.map((layout) => {
           const count = layoutCounts[layout] || 0;
           return (
-            <Grid item xs={6} sm={4} md={3} lg={2} key={layout}>
+            <Grid
+              key={layout}
+              size={{
+                xs: 6,
+                sm: 4,
+                md: 3,
+                lg: 2
+              }}>
               <Paper
                 variant="outlined"
                 sx={{
@@ -508,8 +515,10 @@ const EditableNotesCell = ({ value, row, onSave }) => {
           autoFocus
           fullWidth
           sx={{ minWidth: 150 }}
-          inputProps={{ maxLength: 200 }}
           helperText={`${editValue.length}/200`}
+          slotProps={{
+            htmlInput: { maxLength: 200 }
+          }}
         />
       </ClickAwayListener>
     );
@@ -519,19 +528,20 @@ const EditableNotesCell = ({ value, row, onSave }) => {
     <Tooltip title="Double-click to edit">
       <Typography
         variant="body2"
-        color="text.secondary"
+        onDoubleClick={handleDoubleClick}
         sx={{
+          color: "text.secondary",
           maxWidth: 200,
           cursor: 'pointer',
+
           '&:hover': {
             bgcolor: 'action.hover',
             borderRadius: 1,
           },
+
           p: 0.5,
-          minHeight: 24,
-        }}
-        onDoubleClick={handleDoubleClick}
-      >
+          minHeight: 24
+        }}>
         {value || 'Click to add note...'}
       </Typography>
     </Tooltip>
@@ -700,7 +710,9 @@ function RoomsTab() {
           <Tooltip title={value}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <RoomLayoutIcon type={value} size={40} />
-              <Typography variant="caption" color="text.secondary">{value}</Typography>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>{value}</Typography>
             </Box>
           </Tooltip>
         )
@@ -904,7 +916,14 @@ function RoomsTab() {
           <Skeleton variant="text" width={200} height={32} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[...Array(12)].map((_, i) => (
-              <Grid item xs={6} sm={4} md={3} lg={2} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  sm: 4,
+                  md: 3,
+                  lg: 2
+                }}>
                 <Skeleton variant="rounded" height={140} />
               </Grid>
             ))}
@@ -918,7 +937,9 @@ function RoomsTab() {
   return (
     <>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your training rooms and locations. Add, edit, and organize the physical or virtual spaces where your training sessions take place.
         </Typography>
       </Box>
@@ -926,7 +947,13 @@ function RoomsTab() {
 
       {/* Filter Section */}
       <MainCard sx={{ mb: 3 }}>
-        <Stack direction="row" alignItems="center" spacing={2} sx={{ mb: 2 }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            alignItems: "center",
+            mb: 2
+          }}>
           <Typography variant="h6">Filters</Typography>
           {activeFilterCount > 0 && (
             <Chip
@@ -938,7 +965,12 @@ function RoomsTab() {
           )}
         </Stack>
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -948,7 +980,12 @@ function RoomsTab() {
               onChange={(e) => handleFilterChange('location', e.target.value)}
             />
           </Grid>
-          <Grid item xs={6} sm={3} md={1.5}>
+          <Grid
+            size={{
+              xs: 6,
+              sm: 3,
+              md: 1.5
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -956,10 +993,17 @@ function RoomsTab() {
               type="number"
               value={filters.minCapacity}
               onChange={(e) => handleFilterChange('minCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
-          <Grid item xs={6} sm={3} md={1.5}>
+          <Grid
+            size={{
+              xs: 6,
+              sm: 3,
+              md: 1.5
+            }}>
             <TextField
               fullWidth
               size="small"
@@ -967,10 +1011,17 @@ function RoomsTab() {
               type="number"
               value={filters.maxCapacity}
               onChange={(e) => handleFilterChange('maxCapacity', e.target.value)}
-              inputProps={{ min: 0 }}
+              slotProps={{
+                htmlInput: { min: 0 }
+              }}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Type</InputLabel>
               <Select
@@ -986,7 +1037,12 @@ function RoomsTab() {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Room Layout</InputLabel>
               <Select
@@ -1002,7 +1058,12 @@ function RoomsTab() {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2
+            }}>
             <FormControl fullWidth size="small">
               <InputLabel>Status</InputLabel>
               <Select
@@ -1044,7 +1105,11 @@ function RoomsTab() {
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 1 }}>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Room Name"
@@ -1053,7 +1118,11 @@ function RoomsTab() {
                 required
               />
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <FormControl fullWidth required>
                 <InputLabel>Training Recipient</InputLabel>
                 <Select
@@ -1069,7 +1138,7 @@ function RoomsTab() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Location / Address"
@@ -1077,17 +1146,27 @@ function RoomsTab() {
                 onChange={(e) => handleEditFormChange('location', e.target.value)}
               />
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <TextField
                 fullWidth
                 label="Capacity"
                 type="number"
                 value={editFormData.capacity}
                 onChange={(e) => handleEditFormChange('capacity', e.target.value)}
-                inputProps={{ min: 0 }}
+                slotProps={{
+                  htmlInput: { min: 0 }
+                }}
               />
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Type</InputLabel>
                 <Select
@@ -1100,7 +1179,11 @@ function RoomsTab() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12} sm={4}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 4
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Status</InputLabel>
                 <Select
@@ -1114,7 +1197,7 @@ function RoomsTab() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <FormControl fullWidth>
                 <InputLabel>Room Layout</InputLabel>
                 <Select
@@ -1133,7 +1216,7 @@ function RoomsTab() {
                 </Select>
               </FormControl>
             </Grid>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Notes"
@@ -1141,8 +1224,10 @@ function RoomsTab() {
                 onChange={(e) => handleEditFormChange('notes', e.target.value.slice(0, 200))}
                 multiline
                 rows={2}
-                inputProps={{ maxLength: 200 }}
                 helperText={`${editFormData.notes.length}/200`}
+                slotProps={{
+                  htmlInput: { maxLength: 200 }
+                }}
               />
             </Grid>
           </Grid>

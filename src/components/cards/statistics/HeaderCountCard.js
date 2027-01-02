@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 
 // material-ui
 import { styled } from '@mui/material/styles';
-import { Card, CardContent, Grid, Typography } from '@mui/material';
+import { Card, CardContent, Typography, Stack, Box } from '@mui/material';
 
 // styles
 const IconWrapper = styled('div')({
@@ -28,18 +28,29 @@ const HeaderCountCard = ({ primary, secondary, iconPrimary, color }) => {
     <Card elevation={0} sx={{ height:125, background: color, position: 'relative', color: '#fff' }}>
       <CardContent>
         <IconWrapper>{primaryIcon}</IconWrapper>
-        <Grid container direction="column" justifyContent="center" alignItems="center" spacing={1}>
-          <Grid item sm={12}>
-            <Typography variant="h3" align="center" color="inherit">
+        <Stack
+          sx={{
+            justifyContent: "center",
+            alignItems: "center",
+            mt: -1,
+            ml: -1,
+            width: 'calc(100% + 8px)'
+          }}>
+          <Box sx={{ pt: 1, pl: 1 }}>
+            <Typography variant="h3" align="center" sx={{
+              color: "inherit"
+            }}>
               {secondary}
             </Typography>
-          </Grid>
-          <Grid item sm={12}>
-            <Typography variant="body1" align="center" color="inherit">
+          </Box>
+          <Box sx={{ pt: 1, pl: 1 }}>
+            <Typography variant="body1" align="center" sx={{
+              color: "inherit"
+            }}>
               {primary}
             </Typography>
-          </Grid>
-        </Grid>
+          </Box>
+        </Stack>
       </CardContent>
     </Card>
   );

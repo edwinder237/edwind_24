@@ -10,7 +10,9 @@ export const RECORDS_ON_SCREEN = 100;
 export const MAX_EXPORTED = 10000;
 export const MAX_ON_SHEET = 1000;
 
-/** Most records whose totals, groups and order by another column than the date are made in one request: about 3 seconds */
+/** Most records whose totals, groups and order by another column than the date are made in one request: about 3 seconds.
+ * Two thirds of that is the client making objects of the rows, not the database. When it is too slow: read the roles, clients,
+ * projects and courses once each, in place of with every person and event. A draft of it saved about 40 %. */
 export const MAX_COUNTED = 100000;
 export const TOO_MANY = `Totals, groups and sorting by other columns than the date work for up to ${MAX_COUNTED.toLocaleString('en')} records. Choose a shorter period between the start and end date.`;
 

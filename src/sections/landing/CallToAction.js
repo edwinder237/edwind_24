@@ -42,10 +42,10 @@ const CallToActionPage = () => {
       <Container>
         <Grid
           container
-          alignItems="stretch"
-          justifyContent="center"
           spacing={4}
           sx={{
+            alignItems: "stretch",
+            justifyContent: "center",
             position: 'relative',
             zIndex: 1,
             pt: { md: 12, xs: 7.5 },
@@ -53,7 +53,11 @@ const CallToActionPage = () => {
           }}
         >
           {/* For Training Managers & Consultants */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <motion.div
               initial={{ opacity: 0, translateY: 50 }}
               animate={{ opacity: 1, translateY: 0 }}
@@ -113,7 +117,11 @@ const CallToActionPage = () => {
           </Grid>
 
           {/* For Corporate L&D & Academies */}
-          <Grid item xs={12} md={6}>
+          <Grid
+            size={{
+              xs: 12,
+              md: 6
+            }}>
             <motion.div
               initial={{ opacity: 0, translateY: 50 }}
               animate={{ opacity: 1, translateY: 0 }}

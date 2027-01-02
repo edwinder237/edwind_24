@@ -1,6 +1,5 @@
 import PropTypes from "prop-types";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import getConfig from "next/config";
 import NextLink from "next/link";
 import { format, isValid } from "date-fns";
 import axios from "utils/axios";
@@ -40,7 +39,7 @@ import {
   ListItemIcon,
   ListItemText,
 } from "@mui/material";
-import { EditOutlined, CheckOutlined, CloseOutlined, DeleteOutline, SwapHoriz, RestoreOutlined } from "@mui/icons-material";
+import { EditOutlined, CheckOutlined, CloseOutlined, DeleteOutlineOutlined as DeleteOutline, SwapHoriz, RestoreOutlined } from "@mui/icons-material";
 import { MoreOutlined } from "@ant-design/icons";
 
 // Project Components
@@ -48,14 +47,12 @@ import AlertProjectDelete from "./AlertProjectDelete";
 import MainCard from "components/MainCard";
 import IconButton from "components/@extended/IconButton";
 import Loader from "components/Loader";
-import { PROJECT_STATUS, PROJECT_STATUS_CONFIG } from "constants/index";
+import { PROJECT_STATUS, PROJECT_STATUS_CONFIG, projectStatusOf } from "constants/index";
 import { readProjectDay } from "utils/projectDays";
 
 // ===================|| CONSTANTS ||=================== //
-const { publicRuntimeConfig } = getConfig();
-const basePath = publicRuntimeConfig?.basePath || '';
-
-const FALLBACK_IMAGE = `${basePath}/assets/images/logos/edbahn-color-logo-bg.png`;
+// Next.js 16 removed next/config. The app sets no base path, so the picture is at the site's root
+const FALLBACK_IMAGE = '/assets/images/logos/edbahn-color-logo-bg.png';
 
 // ===================|| UTILITY FUNCTIONS ||=================== //
 
@@ -129,15 +126,6 @@ const cleanImageUrl = (imageUrl) => {
   }
   
   return raw;
-};
-
-/**
- * Get status configuration by value
- * @param {string} status - Status value
- * @returns {Object} Status configuration
- */
-const getStatusConfig = (status) => {
-  return PROJECT_STATUS_CONFIG.find(s => s.value === status) || PROJECT_STATUS_CONFIG[0];
 };
 
 // ===================|| CUSTOM HOOKS ||=================== //
@@ -294,7 +282,7 @@ const StatusDisplay = ({ project, statusEditor }) => {
     );
   }
 
-  const statusConfig = getStatusConfig(project?.projectStatus);
+  const statusConfig = PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(project?.projectStatus));
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
       <Chip 
@@ -330,12 +318,14 @@ const TrainingRecipientDisplay = ({ trainingRecipient }) => {
       px: 1, 
       py: 0.5
     }}>
-      <Stack direction="row" spacing={0.5} alignItems="center">
-        <Typography 
-          variant="caption" 
-          color="primary.600" 
-          sx={{ 
-            fontWeight: 700, 
+      <Stack direction="row" spacing={0.5} sx={{
+        alignItems: "center"
+      }}>
+        <Typography
+          variant="caption"
+          sx={{
+            color: "primary.600",
+            fontWeight: 700,
             fontSize: '0.65rem',
             letterSpacing: '0.5px',
             textTransform: 'uppercase'
@@ -343,10 +333,10 @@ const TrainingRecipientDisplay = ({ trainingRecipient }) => {
         >
           For
         </Typography>
-        <Typography 
-          variant="body2" 
-          color="primary.800" 
-          sx={{ 
+        <Typography
+          variant="body2"
+          sx={{
+            color: "primary.800",
             fontWeight: 600,
             fontSize: '0.8rem'
           }}
@@ -366,8 +356,8 @@ const TimelineDisplay = ({ formattedDates }) => {
     <Box>
       <Typography
         variant="caption"
-        color="text.secondary"
         sx={{
+          color: "text.secondary",
           fontWeight: 600,
           fontSize: '0.6rem',
           letterSpacing: '0.2px',
@@ -402,11 +392,11 @@ const TopicsDisplay = ({ topics }) => {
 
   return (
     <Box>
-      <Typography 
-        variant="caption" 
-        color="text.secondary" 
-        sx={{ 
-          fontWeight: 700, 
+      <Typography
+        variant="caption"
+        sx={{
+          color: "text.secondary",
+          fontWeight: 700,
           fontSize: '0.65rem',
           letterSpacing: '0.3px',
           textTransform: 'uppercase',
@@ -416,7 +406,13 @@ const TopicsDisplay = ({ topics }) => {
       >
         Topics
       </Typography>
-      <Stack direction="row" spacing={0.5} flexWrap="wrap" alignItems="center">
+      <Stack
+        direction="row"
+        spacing={0.5}
+        sx={{
+          flexWrap: "wrap",
+          alignItems: "center"
+        }}>
         {topics.slice(0, 2).map((topic) => (
           <Chip
             key={topic.id}
@@ -437,10 +433,10 @@ const TopicsDisplay = ({ topics }) => {
           />
         ))}
         {topics.length > 2 && (
-          <Typography 
-            variant="caption" 
-            color="text.secondary" 
-            sx={{ 
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
               fontSize: '0.65rem',
               fontWeight: 500,
               bgcolor: 'grey.100',
@@ -671,9 +667,11 @@ const ProjectCard = ({ Project, projectId }) => {
               anchorEl={anchorEl}
               open={Boolean(anchorEl)}
               onClose={handleMenuClose}
-              TransitionComponent={Fade}
               anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
               transformOrigin={{ vertical: "top", horizontal: "right" }}
+              slots={{
+                transition: Fade
+              }}
             >
               <MenuItem onClick={handleOpenReassignDialog}>
                 <ListItemIcon>
@@ -740,19 +738,20 @@ const ProjectCard = ({ Project, projectId }) => {
               {/* Refined Details in Two Columns */}
               <Grid
                 container
-                justifyContent="space-between"
-                alignItems="flex-start"
-                sx={{ width: '100%' }}
-              >
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  width: '100%'
+                }}>
                 {/* Left Column */}
-                <Grid item xs="auto">
+                <Grid size="auto">
                   <Stack spacing={1}>
                     {/* Lead by */}
                     <Box>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
                         sx={{
+                          color: "text.secondary",
                           fontWeight: 700,
                           fontSize: '0.65rem',
                           letterSpacing: '0.3px',
@@ -765,8 +764,8 @@ const ProjectCard = ({ Project, projectId }) => {
                       </Typography>
                       <Typography
                         variant="body2"
-                        color="text.primary"
                         sx={{
+                          color: "text.primary",
                           fontSize: '0.8rem',
                           fontWeight: 500
                         }}
@@ -780,7 +779,7 @@ const ProjectCard = ({ Project, projectId }) => {
                 </Grid>
 
                 {/* Right Column */}
-                <Grid item xs="auto">
+                <Grid size="auto">
                   <TopicsDisplay topics={projectTopics} />
                 </Grid>
               </Grid>
@@ -792,14 +791,21 @@ const ProjectCard = ({ Project, projectId }) => {
         <Stack
           direction="row"
           className="hideforPDf"
-          alignItems="center"
           spacing={1}
-          justifyContent="space-between"
-          sx={{ mt: "auto", mb: 0, pt: 2, px: 2.5, pb: 2 }}
-        >
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mt: "auto",
+            mb: 0,
+            pt: 2,
+            px: 2.5,
+            pb: 2
+          }}>
           <Stack spacing={0.5}>
             {Project?.sub_organization?.organization?.title && (
-              <Stack direction="row" spacing={0.5} alignItems="center">
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <Typography
                   variant="caption"
                   sx={{
@@ -825,7 +831,9 @@ const ProjectCard = ({ Project, projectId }) => {
               </Stack>
             )}
             {Project?.sub_organization?.title && (
-              <Stack direction="row" spacing={0.5} alignItems="center">
+              <Stack direction="row" spacing={0.5} sx={{
+                alignItems: "center"
+              }}>
                 <Typography
                   variant="caption"
                   sx={{
@@ -889,21 +897,33 @@ const ProjectCard = ({ Project, projectId }) => {
         fullWidth
       >
         <DialogTitle>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <SwapHoriz color="primary" />
             <Typography variant="h6">Reassign Project</Typography>
           </Stack>
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Transfer ownership of <strong>{Project.title}</strong> to another user in your organization.
             </Typography>
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  mb: 0.5,
+                  display: 'block'
+                }}>
                 Current Owner
               </Typography>
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 <Avatar sx={{ width: 24, height: 24, fontSize: '0.75rem' }}>
                   {Project?.user?.name?.charAt(0) || '?'}
                 </Avatar>
@@ -927,22 +947,33 @@ const ProjectCard = ({ Project, projectId }) => {
                 <React.Fragment key={option.id}>
                   {index > 0 && <Divider />}
                   <Box component="li" {...props}>
-                    <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Stack direction="row" spacing={1.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Avatar sx={{ width: 28, height: 28, fontSize: '0.8rem' }}>
                         {option.name?.charAt(0) || '?'}
                       </Avatar>
                       <Box sx={{ flex: 1 }}>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           <Typography variant="body2">{option.name}</Typography>
                           {option.role && (
                             <Chip label={option.role} size="small" variant="outlined" sx={{ height: 18, fontSize: '0.65rem' }} />
                           )}
                         </Stack>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.email}
                         </Typography>
                         {option.subOrganization && (
-                          <Typography variant="caption" color="text.secondary" display="block">
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              display: "block"
+                            }}>
                             {option.subOrganization}
                           </Typography>
                         )}

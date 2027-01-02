@@ -20,7 +20,7 @@ import {
   AccordionDetails,
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // material-ui icons
 import {
@@ -156,16 +156,32 @@ const CourseSettings = ({ course, courseId }) => {
       subtitle: 'Publishing, enrollment, schedule, and team management',
       component: (
         <Grid container spacing={3}>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <PublishingSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <EnrollmentSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <ScheduleSettings formData={formData} onInputChange={handleInputChange} />
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <InstructorSettings courseId={courseId} />
           </Grid>
         </Grid>
@@ -245,12 +261,19 @@ const CourseSettings = ({ course, courseId }) => {
             borderRadius: 2,
           }}
         >
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Box>
               <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                 Save Changes
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{
+                color: "text.secondary"
+              }}>
                 {formData.title ? `Update settings for "${formData.title}"` : 'Save your course configuration'}
               </Typography>
             </Box>

@@ -10,7 +10,7 @@ import UserCard from './UserCard';
 const EmptyUserCard = ({ title }) => {
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <Box
           sx={{
             p: { xs: 2.5, sm: 6 },
@@ -21,8 +21,12 @@ const EmptyUserCard = ({ title }) => {
             bgcolor: 'transparent'
           }}
         >
-          <Grid container direction="column" justifyContent="center" alignItems="center">
-            <Grid item>
+          <Stack
+            sx={{
+              justifyContent: "center",
+              alignItems: "center"
+            }}>
+            <Box>
               <Box sx={{ ml: -9, mb: { xs: -8, sm: -5 } }}>
                 <Box sx={{ position: 'relative' }}>
                   <UserCard />
@@ -31,15 +35,15 @@ const EmptyUserCard = ({ title }) => {
                   <UserCard />
                 </Box>
               </Box>
-            </Grid>
-            <Grid item>
+            </Box>
+            <Box>
               <Stack spacing={1}>
                 <Typography align="center" variant="h4">
                   {title}
                 </Typography>
               </Stack>
-            </Grid>
-          </Grid>
+            </Box>
+          </Stack>
         </Box>
       </Grid>
     </Grid>

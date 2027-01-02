@@ -147,6 +147,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
   const creationInProgressRef = operationInProgressRef || localRef;
 
   // Helper function to handle event creation using CQRS architecture
+  /** Answers true once the session is there. After a refusal the window stays, with what was typed */
   const createEventWithStateUpdate = async (eventData) => {
     // CRITICAL: Check ref FIRST - it's synchronous and prevents race conditions
     if (creationInProgressRef.current) {
@@ -175,7 +176,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       await dispatch(eventCommands.createEvent({
         projectId: project.id,
         eventData: eventData
-      }));
+      })).unwrap();
 
       // Update the next available time slot based on the event we just created
       // This ensures subsequent events don't overlap
@@ -206,6 +207,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
 
       // Close dialog after successful creation
       onClose();
+      return true;
 
     } catch (error) {
       console.error('[AddEventDialog] Error creating event:', error);
@@ -229,11 +231,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
     return clock.isSameDay(lastEvent.end, date) ? clock.timeOf(lastEvent.end) : '18:00';
   };
 
+  const typedStart = () => clock.momentOf(clock.dayOf(selectedDate), timeInputValue || '09:00');
+
   // The typed start and end, on the project's clock. Without an end, it follows from the minutes.
   const typedTimes = (minutes) => {
-    const day = clock.dayOf(selectedDate);
-    const start = clock.momentOf(day, timeInputValue || '09:00');
-    const end = endTimeInputValue ? clock.momentOf(day, endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
+    const start = typedStart();
+    const end = endTimeInputValue ? clock.momentOf(clock.dayOf(selectedDate), endTimeInputValue) : new Date(start.getTime() + minutes * 60000);
     return { start: start.toISOString(), end: end.toISOString() };
   };
 
@@ -883,7 +886,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       };
 
       // Use the helper function to create event with proper state updates
-      await createEventWithStateUpdate(eventData);
+      if (await createEventWithStateUpdate(eventData)) setShowCustomForm(false);
 
     } catch (error) {
       console.error('Error creating custom event:', error);
@@ -901,7 +904,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       );
     } finally {
       setIsCreatingEvent(false);
-      setShowCustomForm(false);
     }
   };
 
@@ -911,8 +913,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
       onClose={handleClose}
       maxWidth="sm"
       fullWidth
-      disableEscapeKeyDown={isCreatingEvent}
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           height: 'auto',
@@ -924,18 +926,29 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
           width: { xs: 'calc(100% - 16px)', sm: 'auto' },
           maxWidth: { xs: 'none', sm: 600 }
         }
+        }
       }}
     >
       <MainCard
         title="Add Event"
         secondary={
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap' }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              flexWrap: 'wrap'
+            }}>
             {selectedDate && (
-              <Stack direction="row" alignItems="center" spacing={1}>
+              <Stack direction="row" spacing={1} sx={{
+                alignItems: "center"
+              }}>
                 {/* Start Time */}
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {isTimeEditing ? (
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <TextField
                         type="time"
                         value={timeInputValue}
@@ -975,10 +988,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                         value={editableTime}
                         onClick={handleTimeEditStart}
                         size="small"
-                        InputProps={{
-                          readOnly: true,
-                          sx: { cursor: 'pointer' }
-                        }}
                         sx={{
                           width: 100,
                           '& .MuiInputBase-input': {
@@ -997,6 +1006,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                             }
                           }
                         }}
+                        slotProps={{
+                          input: {
+                            readOnly: true,
+                            sx: { cursor: 'pointer' }
+                          }
+                        }}
                       />
                     </Tooltip>
                   )}
@@ -1009,7 +1024,9 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {/* End Time */}
                 <Box sx={{ display: 'flex', alignItems: 'center' }}>
                   {isEndTimeEditing ? (
-                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                    <Stack direction="row" spacing={0.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <TextField
                         type="time"
                         value={endTimeInputValue}
@@ -1057,10 +1074,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                         value={editableEndTime}
                         onClick={handleEndTimeEditStart}
                         size="small"
-                        InputProps={{
-                          readOnly: true,
-                          sx: { cursor: 'pointer' }
-                        }}
                         sx={{
                           width: 100,
                           '& .MuiInputBase-input': {
@@ -1079,6 +1092,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                             }
                           }
                         }}
+                        slotProps={{
+                          input: {
+                            readOnly: true,
+                            sx: { cursor: 'pointer' }
+                          }
+                        }}
                       />
                     </Tooltip>
                   )}
@@ -1086,7 +1105,7 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {/* Timezone Indicator */}
                 <Chip
                   size="small"
-                  label={getTimezoneOffset(clock.timeZone)}
+                  label={getTimezoneOffset(clock.timeZone, typedStart())}
                   variant="outlined"
                   sx={{
                     fontSize: '0.7rem',
@@ -1168,7 +1187,21 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             placeholder={getPlaceholderText()}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            InputProps={{
+            sx={{
+              '& .MuiOutlinedInput-root': {
+                '& fieldset': {
+                  borderColor: 'transparent'
+                },
+                '&:hover fieldset': {
+                  borderColor: 'transparent'
+                },
+                '&.Mui-focused fieldset': {
+                  borderColor: theme.palette.primary.main
+                }
+              }
+            }}
+            slotProps={{
+              input: {
               startAdornment: (
                 <InputAdornment position="start">
                   <Search sx={{ color: 'text.secondary' }} />
@@ -1184,18 +1217,6 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                   backgroundColor: 'background.paper'
                 }
               }
-            }}
-            sx={{
-              '& .MuiOutlinedInput-root': {
-                '& fieldset': {
-                  borderColor: 'transparent'
-                },
-                '&:hover fieldset': {
-                  borderColor: 'transparent'
-                },
-                '&.Mui-focused fieldset': {
-                  borderColor: theme.palette.primary.main
-                }
               }
             }}
           />
@@ -1208,7 +1229,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             {searchQuery || availableCourses.length > 0 ? (
               <Box>
                 {searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     {filteredCourses.length > 0 
                       ? `Found ${filteredCourses.length} course${filteredCourses.length !== 1 ? 's' : ''} matching "${searchQuery}"`
                       : `No courses found for "${searchQuery}"`
@@ -1232,10 +1258,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {(searchQuery ? filteredCourses : availableCourses).length === 0 && !searchQuery && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
                     <School sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                    <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                    <Typography variant="subtitle1" gutterBottom sx={{
+                      color: "text.secondary"
+                    }}>
                       No courses available
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Add courses to your project curriculum to see them here.
                     </Typography>
                   </Box>
@@ -1244,10 +1274,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Search sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                <Typography variant="subtitle1" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   Search for courses
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {getEmptyStateText()}
                 </Typography>
               </Box>
@@ -1259,7 +1293,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             {searchQuery || availableSupportActivities.length > 0 ? (
               <Box>
                 {searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     {filteredSupportActivities.length > 0 
                       ? `Found ${filteredSupportActivities.length} support ${filteredSupportActivities.length !== 1 ? 'activities' : 'activity'} matching "${searchQuery}"`
                       : `No support activities found for "${searchQuery}"`
@@ -1282,10 +1321,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 {(searchQuery ? filteredSupportActivities : availableSupportActivities).length === 0 && !searchQuery && !loadingSupportActivities && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
                     <Support sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                    <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                    <Typography variant="subtitle1" gutterBottom sx={{
+                      color: "text.secondary"
+                    }}>
                       No support activities available
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Add support activities to your project curriculums to see them here.
                     </Typography>
                   </Box>
@@ -1293,7 +1336,9 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
                 
                 {loadingSupportActivities && (
                   <Box sx={{ textAlign: 'center', py: 4 }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>
                       Loading support activities...
                     </Typography>
                   </Box>
@@ -1302,10 +1347,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box sx={{ textAlign: 'center', py: 4 }}>
                 <Search sx={{ fontSize: 36, color: 'text.secondary', mb: 1.5 }} />
-                <Typography variant="subtitle1" color="text.secondary" gutterBottom>
+                <Typography variant="subtitle1" gutterBottom sx={{
+                  color: "text.secondary"
+                }}>
                   Search for support activities
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>
                   {getEmptyStateText()}
                 </Typography>
               </Box>
@@ -1325,7 +1374,12 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
             ) : (
               <Box>
                 {!searchQuery && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 2
+                    }}>
                     Choose from common event types or create a custom event.
                   </Typography>
                 )}
@@ -1378,9 +1432,14 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
           }}
           open={isCreatingEvent}
         >
-          <Stack alignItems="center" spacing={2}>
+          <Stack spacing={2} sx={{
+            alignItems: "center"
+          }}
+        >
             <CircularProgress color="inherit" />
-            <Typography variant="body1" color="inherit">
+            <Typography variant="body1" sx={{
+              color: "inherit"
+            }}>
               Adding event to calendar...
             </Typography>
           </Stack>
@@ -1392,8 +1451,8 @@ const AddEventDialog = ({ open, onClose, selectedTime, selectedDate, project, on
         <Stack
           direction="row"
           spacing={2}
-          justifyContent="flex-end"
           sx={{
+            justifyContent: "flex-end",
             px: 3,
             py: 2,
             bgcolor: theme.palette.background.default,

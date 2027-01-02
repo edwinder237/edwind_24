@@ -10,12 +10,12 @@
 import { serialize, parse } from 'cookie';
 import { encrypt, decrypt } from '../crypto/index.js';
 import { getCachedClaims } from '../auth/claimsCache.js';
+import { ORGANIZATION_COOKIE_NAME } from '../auth/sessionIdentity.js';
 import { ofPerson } from '../organization/organizationsOf.js';
 import { isOff } from '../organization/organizationState.js';
 import prisma from '../prisma.js';
 import { logFailure } from '../errors/errorLog.js';
 
-const ORG_COOKIE_NAME = 'edwind_current_org';
 const COOKIE_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
 /**
@@ -29,7 +29,7 @@ export async function getCurrentOrganization(req) {
   if (req.orgContext === null) return null;
   try {
     const cookies = parse(req.headers.cookie || '');
-    const encryptedOrg = cookies[ORG_COOKIE_NAME];
+    const encryptedOrg = cookies[ORGANIZATION_COOKIE_NAME];
 
     if (!encryptedOrg) {
       return null;
@@ -105,7 +105,7 @@ export async function setCurrentOrganization(req, res, organizationId, workos) {
     });
 
     // Set cookie
-    const cookie = serialize(ORG_COOKIE_NAME, encryptedData, {
+    const cookie = serialize(ORGANIZATION_COOKIE_NAME, encryptedData, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
@@ -188,22 +188,6 @@ export async function getUserOrganizations(req, workos) {
       role: claimOrg?.role || 'Member'
     };
   });
-}
-
-/**
- * Clear organization cookie (on logout or org access revoked)
- * @param {NextApiResponse} res - Response object
- */
-export function clearOrganizationCookie(res) {
-  const cookie = serialize(ORG_COOKIE_NAME, '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 0,
-    path: '/'
-  });
-
-  res.setHeader('Set-Cookie', cookie);
 }
 
 /**

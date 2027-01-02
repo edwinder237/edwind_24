@@ -25,12 +25,9 @@ function ReaderCard() {
   const theme = useTheme();
   const [show, setShow] = useState(false);
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Grid container>
         <Grid
-          item
-          xs={12}
-          sm={7}
           sx={{
             bgcolor: `${theme.palette.primary.main}`,
             position: 'relative',
@@ -38,15 +35,18 @@ function ReaderCard() {
             borderRadius: { xs: 2, sm: '8px 0px 0px 8px' },
             overflow: 'hidden'
           }}
-        >
+          size={{
+            xs: 12,
+            sm: 7
+          }}>
           <Stack>
-            <Typography variant="h5" color="white">
+            <Typography sx={{ color: 'white' }} variant="h5">
               What would you want to learn today
             </Typography>
-            <Typography color={theme.palette.grey[0]} variant="caption" sx={{ maxWidth: '55%', pt: 1 }}>
+            <Typography variant="caption" sx={{ color: theme.palette.grey[0], maxWidth: '55%', pt: 1 }}>
               Your learning capacity is 80% as daily analytics
             </Typography>
-            <Typography variant="h4" color="white" sx={{ pt: 8, pb: 1, zIndex: 1 }}>
+            <Typography variant="h4" sx={{ color: 'white', pt: 8, pb: 1, zIndex: 1 }}>
               35% Completed
             </Typography>
             <Box sx={{ maxWidth: '60%' }}>
@@ -57,10 +57,14 @@ function ReaderCard() {
             </Box>
           </Stack>
         </Grid>
-        <Grid item xs={12} sm={5}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 5
+          }}>
           <MainCard sx={{ borderRadius: { xs: 2, sm: '0px 8px 8px 0px' }, height: '100%', mt: { xs: 2.5, sm: 0 } }}>
             <Grid container spacing={3}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Stack>
                   <Typography>Get started with new basic skills</Typography>
                   <Typography color="textSecondary" sx={{ pt: 1 }}>
@@ -69,8 +73,14 @@ function ReaderCard() {
                   <Divider sx={{ pt: 3, width: '100%' }} />
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
-                <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={3}>
+              <Grid size={12}>
+                <Stack
+                  direction="row"
+                  spacing={3}
+                  sx={{
+                    alignItems: "center",
+                    justifyContent: "space-between"
+                  }}>
                   <Box sx={{ width: 186 }}>
                     <Tooltip
                       open={show}
@@ -90,8 +100,8 @@ function ReaderCard() {
                           '& .MuiAvatar-root': { width: 32, height: 32, fontSize: '0.875rem', bgcolor: 'secondary.400' }
                         }}
                         max={4}
-                        componentsProps={{
-                          additionalAvatar: {
+                        slotProps={{
+                          surplus: {
                             onMouseEnter: () => {
                               setShow(true);
                             },
@@ -114,7 +124,7 @@ function ReaderCard() {
                   </Button>
                 </Stack>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Typography variant="caption" color="secondary">
                   Chrome fixed the bug several versions ago, thus rendering this...
                 </Typography>

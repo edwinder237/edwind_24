@@ -349,7 +349,9 @@ const AdminUsersPage = () => {
       <Container maxWidth="xl" sx={{ py: 3 }}>
         <MainCard
           title={
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <Typography variant="h5">
                 {userName}
               </Typography>
@@ -393,7 +395,12 @@ const AdminUsersPage = () => {
             </Stack>
           }
         >
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 3
+            }}>
             Manage individual permission overrides for this user. Changes here take priority over role and organization defaults.
           </Typography>
 
@@ -411,20 +418,30 @@ const AdminUsersPage = () => {
             <Stack spacing={2}>
               {/* Legend */}
               <Paper variant="outlined" sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.04) }}>
-                <Stack direction="row" spacing={3} flexWrap="wrap">
-                  <Stack direction="row" spacing={1} alignItems="center">
+                <Stack direction="row" spacing={3} sx={{
+                  flexWrap: "wrap"
+                }}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CheckCircleOutlined style={{ color: theme.palette.success.main }} />
                     <Typography variant="caption">Enabled (role default)</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <CloseCircleOutlined style={{ color: theme.palette.text.disabled }} />
                     <Typography variant="caption">Disabled (role default)</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box sx={{ width: 8, height: 8, bgcolor: 'warning.main', borderRadius: '50%' }} />
                     <Typography variant="caption">Org-level override</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box sx={{ width: 8, height: 8, bgcolor: 'info.main', borderRadius: '50%' }} />
                     <Typography variant="caption">User-specific override</Typography>
                   </Stack>
@@ -450,7 +467,14 @@ const AdminUsersPage = () => {
                   variant="outlined"
                 >
                   <AccordionSummary component="div" expandIcon={<DownOutlined />}>
-                    <Stack direction="row" spacing={2} alignItems="center" sx={{ width: '100%', mr: 1 }}>
+                      <Stack
+                        direction="row"
+                        spacing={2}
+                        sx={{
+                          alignItems: "center",
+                          width: '100%',
+                          mr: 1
+                        }}>
                       <Typography variant="body1" sx={{ flex: 1 }}>
                         {CATEGORY_CONFIG[category]?.icon} {CATEGORY_CONFIG[category]?.label || category}
                       </Typography>
@@ -503,12 +527,17 @@ const AdminUsersPage = () => {
                         >
                           <Stack
                             direction="row"
-                            justifyContent="space-between"
-                            alignItems="center"
-                          >
+                              sx={{
+                                justifyContent: "space-between",
+                                alignItems: "center"
+                              }}>
                             <Box sx={{ flex: 1 }}>
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Typography variant="body2" fontWeight={500}>
+                                <Stack direction="row" spacing={1} sx={{
+                                  alignItems: "center"
+                                }}>
+                                  <Typography variant="body2" sx={{
+                                    fontWeight: 500
+                                  }}>
                                   {perm.name}
                                 </Typography>
                                 {perm.hasUserOverride && (
@@ -530,14 +559,18 @@ const AdminUsersPage = () => {
                                   />
                                 )}
                               </Stack>
-                              <Typography variant="caption" color="text.secondary">
+                                <Typography variant="caption" sx={{
+                                  color: "text.secondary"
+                                }}>
                                 {perm.key}
                                 {' | Role: '}
                                 {perm.isRoleDefault ? 'On' : 'Off'}
                                 {perm.hasOrgOverride ? ` | Org: ${perm.effectiveFromRole ? 'On' : 'Off'}` : ''}
                               </Typography>
                             </Box>
-                            <Stack direction="row" spacing={1} alignItems="center">
+                              <Stack direction="row" spacing={1} sx={{
+                                alignItems: "center"
+                              }}>
                               <FormControlLabel
                                 control={
                                   <Switch
@@ -575,8 +608,9 @@ const AdminUsersPage = () => {
     <Container maxWidth="xl" sx={{ py: 3 }}>
       <MainCard
         title="User Management"
+        sx={{ '& > .MuiCardHeader-root': { flexWrap: { xs: 'wrap', sm: 'nowrap' }, rowGap: 2 }, '& > .MuiCardHeader-root > .MuiCardHeader-action': { flexShrink: { xs: 1, sm: 0 } } }}
         secondary={
-          <Stack direction="row" spacing={2}>
+          <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
             <Button
               variant="outlined"
               startIcon={<LockOutlined />}
@@ -604,22 +638,35 @@ const AdminUsersPage = () => {
       >
         {/* Filters */}
         <Grid container spacing={2} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 4
+            }}>
             <TextField
               fullWidth
               placeholder="Search users..."
               value={search}
               onChange={handleSearchChange}
-              InputProps={{
+              slotProps={{
+                input: {
                 startAdornment: (
                   <InputAdornment position="start">
                     <SearchOutlined />
                   </InputAdornment>
                 )
+                }
               }}
             />
           </Grid>
-          <Grid item xs={12} sm={3} md={2} sx={{ display: 'flex', alignItems: 'center' }}>
+          <Grid
+            sx={{ display: 'flex', alignItems: 'center' }}
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControlLabel
               control={
                 <Switch
@@ -634,7 +681,12 @@ const AdminUsersPage = () => {
               label="Show inactive"
             />
           </Grid>
-          <Grid item xs={12} sm={3} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControl fullWidth>
               <InputLabel>WorkOS Role</InputLabel>
               <Select
@@ -652,7 +704,12 @@ const AdminUsersPage = () => {
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={3} md={2}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 3,
+              md: 2
+            }}>
             <FormControl fullWidth>
               <InputLabel>App Role</InputLabel>
               <Select
@@ -708,7 +765,9 @@ const AdminUsersPage = () => {
               ) : users.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} align="center" sx={{ py: 4 }}>
-                    <Typography color="text.secondary">
+                    <Typography sx={{
+                      color: "text.secondary"
+                    }}>
                       No users found
                     </Typography>
                   </TableCell>
@@ -764,13 +823,17 @@ const AdminUsersPage = () => {
                           variant="outlined"
                         />
                       ) : (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           Not assigned
                         </Typography>
                       )}
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {userRow.sub_organization?.title || '-'}
                       </Typography>
                     </TableCell>
@@ -803,19 +866,25 @@ const AdminUsersPage = () => {
                       </Tooltip>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {new Date(userRow.createdAt).toLocaleDateString()}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {userRow.lastActiveAt
                           ? new Date(userRow.lastActiveAt).toLocaleDateString()
                           : '-'}
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" spacing={0.5} justifyContent="center">
+                      <Stack direction="row" spacing={0.5} sx={{
+                        justifyContent: "center"
+                      }}>
                         <Tooltip title="Edit User">
                           <IconButton
                             size="small"

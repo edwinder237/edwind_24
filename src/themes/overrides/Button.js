@@ -124,7 +124,28 @@ export default function Button(theme) {
             top: 0,
             opacity: 1,
             transition: '0s'
-          }
+          },
+          // Each variant and colour (MUI 9 no longer reads keys such as containedPrimary)
+          variants: [
+            { props: { variant: 'contained', color: 'primary' }, style: getColorStyle({ variant: 'contained', color: 'primary', theme }) },
+            { props: { variant: 'contained', color: 'secondary' }, style: getColorStyle({ variant: 'contained', color: 'secondary', theme }) },
+            { props: { variant: 'contained', color: 'error' }, style: getColorStyle({ variant: 'contained', color: 'error', theme }) },
+            { props: { variant: 'contained', color: 'success' }, style: getColorStyle({ variant: 'contained', color: 'success', theme }) },
+            { props: { variant: 'contained', color: 'info' }, style: getColorStyle({ variant: 'contained', color: 'info', theme }) },
+            { props: { variant: 'contained', color: 'warning' }, style: getColorStyle({ variant: 'contained', color: 'warning', theme }) },
+            { props: { variant: 'outlined', color: 'primary' }, style: getColorStyle({ variant: 'outlined', color: 'primary', theme }) },
+            { props: { variant: 'outlined', color: 'secondary' }, style: getColorStyle({ variant: 'outlined', color: 'secondary', theme }) },
+            { props: { variant: 'outlined', color: 'error' }, style: getColorStyle({ variant: 'outlined', color: 'error', theme }) },
+            { props: { variant: 'outlined', color: 'success' }, style: getColorStyle({ variant: 'outlined', color: 'success', theme }) },
+            { props: { variant: 'outlined', color: 'info' }, style: getColorStyle({ variant: 'outlined', color: 'info', theme }) },
+            { props: { variant: 'outlined', color: 'warning' }, style: getColorStyle({ variant: 'outlined', color: 'warning', theme }) },
+            { props: { variant: 'text', color: 'primary' }, style: getColorStyle({ variant: 'text', color: 'primary', theme }) },
+            { props: { variant: 'text', color: 'secondary' }, style: getColorStyle({ variant: 'text', color: 'secondary', theme }) },
+            { props: { variant: 'text', color: 'error' }, style: getColorStyle({ variant: 'text', color: 'error', theme }) },
+            { props: { variant: 'text', color: 'success' }, style: getColorStyle({ variant: 'text', color: 'success', theme }) },
+            { props: { variant: 'text', color: 'info' }, style: getColorStyle({ variant: 'text', color: 'info', theme }) },
+            { props: { variant: 'text', color: 'warning' }, style: getColorStyle({ variant: 'text', color: 'warning', theme }) }
+          ]
         },
         contained: {
           ...disabledStyle
@@ -147,12 +168,12 @@ export default function Button(theme) {
         dashed: {
           border: '1px dashed',
           ...primaryDashed,
-          '&.MuiButton-dashedPrimary': getColorStyle({ variant: 'dashed', color: 'primary', theme }),
-          '&.MuiButton-dashedSecondary': getColorStyle({ variant: 'dashed', color: 'secondary', theme }),
-          '&.MuiButton-dashedError': getColorStyle({ variant: 'dashed', color: 'error', theme }),
-          '&.MuiButton-dashedSuccess': getColorStyle({ variant: 'dashed', color: 'success', theme }),
-          '&.MuiButton-dashedInfo': getColorStyle({ variant: 'dashed', color: 'info', theme }),
-          '&.MuiButton-dashedWarning': getColorStyle({ variant: 'dashed', color: 'warning', theme }),
+          '&.MuiButton-colorPrimary': getColorStyle({ variant: 'dashed', color: 'primary', theme }),
+          '&.MuiButton-colorSecondary': getColorStyle({ variant: 'dashed', color: 'secondary', theme }),
+          '&.MuiButton-colorError': getColorStyle({ variant: 'dashed', color: 'error', theme }),
+          '&.MuiButton-colorSuccess': getColorStyle({ variant: 'dashed', color: 'success', theme }),
+          '&.MuiButton-colorInfo': getColorStyle({ variant: 'dashed', color: 'info', theme }),
+          '&.MuiButton-colorWarning': getColorStyle({ variant: 'dashed', color: 'warning', theme }),
           '&.Mui-disabled': {
             color: `${theme.palette.grey[300]} !important`,
             borderColor: `${theme.palette.grey[400]} !important`,
@@ -161,36 +182,18 @@ export default function Button(theme) {
         },
         shadow: {
           ...primaryShadow,
-          '&.MuiButton-shadowPrimary': getColorStyle({ variant: 'shadow', color: 'primary', theme }),
-          '&.MuiButton-shadowSecondary': getColorStyle({ variant: 'shadow', color: 'secondary', theme }),
-          '&.MuiButton-shadowError': getColorStyle({ variant: 'shadow', color: 'error', theme }),
-          '&.MuiButton-shadowSuccess': getColorStyle({ variant: 'shadow', color: 'success', theme }),
-          '&.MuiButton-shadowInfo': getColorStyle({ variant: 'shadow', color: 'info', theme }),
-          '&.MuiButton-shadowWarning': getColorStyle({ variant: 'shadow', color: 'warning', theme }),
+          '&.MuiButton-colorPrimary': getColorStyle({ variant: 'shadow', color: 'primary', theme }),
+          '&.MuiButton-colorSecondary': getColorStyle({ variant: 'shadow', color: 'secondary', theme }),
+          '&.MuiButton-colorError': getColorStyle({ variant: 'shadow', color: 'error', theme }),
+          '&.MuiButton-colorSuccess': getColorStyle({ variant: 'shadow', color: 'success', theme }),
+          '&.MuiButton-colorInfo': getColorStyle({ variant: 'shadow', color: 'info', theme }),
+          '&.MuiButton-colorWarning': getColorStyle({ variant: 'shadow', color: 'warning', theme }),
           '&.Mui-disabled': {
             color: `${theme.palette.grey[300]} !important`,
             borderColor: `${theme.palette.grey[400]} !important`,
             backgroundColor: `${theme.palette.grey[200]} !important`
           }
         },
-        containedPrimary: getColorStyle({ variant: 'contained', color: 'primary', theme }),
-        containedSecondary: getColorStyle({ variant: 'contained', color: 'secondary', theme }),
-        containedError: getColorStyle({ variant: 'contained', color: 'error', theme }),
-        containedSuccess: getColorStyle({ variant: 'contained', color: 'success', theme }),
-        containedInfo: getColorStyle({ variant: 'contained', color: 'info', theme }),
-        containedWarning: getColorStyle({ variant: 'contained', color: 'warning', theme }),
-        outlinedPrimary: getColorStyle({ variant: 'outlined', color: 'primary', theme }),
-        outlinedSecondary: getColorStyle({ variant: 'outlined', color: 'secondary', theme }),
-        outlinedError: getColorStyle({ variant: 'outlined', color: 'error', theme }),
-        outlinedSuccess: getColorStyle({ variant: 'outlined', color: 'success', theme }),
-        outlinedInfo: getColorStyle({ variant: 'outlined', color: 'info', theme }),
-        outlinedWarning: getColorStyle({ variant: 'outlined', color: 'warning', theme }),
-        textPrimary: getColorStyle({ variant: 'text', color: 'primary', theme }),
-        textSecondary: getColorStyle({ variant: 'text', color: 'secondary', theme }),
-        textError: getColorStyle({ variant: 'text', color: 'error', theme }),
-        textSuccess: getColorStyle({ variant: 'text', color: 'success', theme }),
-        textInfo: getColorStyle({ variant: 'text', color: 'info', theme }),
-        textWarning: getColorStyle({ variant: 'text', color: 'warning', theme }),
         sizeExtraSmall: {
           minWidth: 56,
           fontSize: '0.625rem',

@@ -99,7 +99,13 @@ const ColumnCell = ({ row, handleCRUD, handleManageCurriculums, handleEditGroup 
 
   return (
     <>
-      <Stack direction="row" alignItems="center" justifyContent="center" spacing={0}>
+      <Stack
+        direction="row"
+        spacing={0}
+        sx={{
+          alignItems: "center",
+          justifyContent: "center"
+        }}>
         <IconButton
           id={`group-action-button-${row.id}`}
           aria-controls={open ? `group-action-menu-${row.id}` : undefined}
@@ -119,8 +125,10 @@ const ColumnCell = ({ row, handleCRUD, handleManageCurriculums, handleEditGroup 
           onClose={handleCloseSort}
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           transformOrigin={{ vertical: "top", horizontal: "right" }}
-          MenuListProps={{ "aria-labelledby": `group-action-button-${row.id}` }}
           sx={{ p: 0, "& .MuiMenu-list": { p: 0 } }}
+          slotProps={{
+            list: { "aria-labelledby": `group-action-button-${row.id}` }
+          }}
         >
           <MenuItem onClick={() => { handleEditGroup?.(row.original); handleCloseSort(); }}>
             <EditOutlined style={{ paddingRight: 8 }} />
@@ -240,7 +248,9 @@ function ReactTable({ groups, handleCRUD, handleManageCurriculums, handleEditGro
         if (value === null || value === undefined) {
           return (
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Expand to view
               </Typography>
             </Box>
@@ -482,7 +492,11 @@ const Groups = React.memo(({ index }) => {
   // Confirm and execute deletion
   const handleConfirmDelete = useCallback(async () => {
     if (groupToDelete) {
-      await crudOperations.handleRemoveGroup(groupToDelete.id);
+      try {
+        await crudOperations.handleRemoveGroup(groupToDelete.id);
+      } catch {
+        return; // its reason is on the screen, and the question stays open
+      }
       setDeleteDialogOpen(false);
       setGroupToDelete(null);
     }
@@ -496,10 +510,8 @@ const Groups = React.memo(({ index }) => {
 
   // Enhanced CRUD handlers with domain events
   const handleCRUD = useMemo(() => ({
-    handleAddGroup: async (newGroup) => {
-      await crudOperations.handleAddGroup(newGroup);
-      setAdd(false);
-    },
+    // The window closes by itself when everything in it is added: with several groups the first is not the last
+    handleAddGroup: crudOperations.handleAddGroup,
     handleUpdateGroup: crudOperations.handleUpdateGroup,
     handleRemoveGroup: handleDeleteClick, // Show confirmation instead of direct delete
     handleAddParticipantToGroup: crudOperations.handleAddParticipantToGroup,
@@ -577,19 +589,22 @@ const Groups = React.memo(({ index }) => {
 
       <Typography
         variant="h5"
-        fontWeight="600"
-        color="text.primary"
         gutterBottom
-      >
+        sx={{
+          fontWeight: "600",
+          color: "text.primary"
+        }}>
         No Groups Yet
       </Typography>
 
       <Typography
         variant="body1"
-        color="text.secondary"
-        textAlign="center"
-        sx={{ mb: 4, maxWidth: 400 }}
-      >
+        sx={{
+          color: "text.secondary",
+          textAlign: "center",
+          mb: 4,
+          maxWidth: 400
+        }}>
         Groups help you organize participants and assign curriculums efficiently.
         Create your first group to get started.
       </Typography>
@@ -630,7 +645,9 @@ const Groups = React.memo(({ index }) => {
       </Stack>
 
       <Box sx={{ mt: 6, p: 3, bgcolor: 'background.default', borderRadius: 2, maxWidth: 600 }}>
-        <Typography variant="subtitle2" color="text.primary" gutterBottom>
+        <Typography variant="subtitle2" gutterBottom sx={{
+          color: "text.primary"
+        }}>
           <InfoCircleOutlined style={{ marginRight: 8 }} />
           Quick Tips:
         </Typography>
@@ -772,10 +789,12 @@ const Groups = React.memo(({ index }) => {
         <Dialog
           maxWidth="sm"
           fullWidth
-          TransitionComponent={PopupTransition}
           onClose={handleAdd}
           open={add}
           sx={{ "& .MuiDialog-paper": { p: 0, maxWidth: 600 } }}
+          slots={{
+            transition: PopupTransition
+          }}
         >
           <Suspense fallback={<Box sx={{ p: 2, textAlign: 'center' }}><CircularProgress size={20} /></Box>}>
             <AddGroup
@@ -844,11 +863,13 @@ const Groups = React.memo(({ index }) => {
           open={showWelcomeDialog}
           maxWidth="md"
           fullWidth
-          PaperProps={{
+          slotProps={{
+            paper: {
             sx: {
               borderRadius: 2,
               bgcolor: 'background.paper',
               backgroundImage: 'none',
+            }
             }
           }}
         >
@@ -873,17 +894,19 @@ const Groups = React.memo(({ index }) => {
 
             <Typography
               variant="h4"
-              fontWeight="600"
               gutterBottom
-              color="text.primary"
+              sx={{
+                fontWeight: "600",
+                color: "text.primary"
+              }}
             >
               Welcome! Let's Get Started
             </Typography>
 
             <Typography
               variant="body1"
-              color="text.secondary"
               sx={{
+                color: "text.secondary",
                 mb: 5,
                 maxWidth: 600,
                 mx: 'auto'
@@ -892,8 +915,19 @@ const Groups = React.memo(({ index }) => {
               You need to add participants before creating groups. Choose how you'd like to add your team members:
             </Typography>
 
-            <Grid container spacing={3} justifyContent="center" sx={{ maxWidth: 700, mx: 'auto' }}>
-              <Grid item xs={12} sm={6}>
+            <Grid
+              container
+              spacing={3}
+              sx={{
+                justifyContent: "center",
+                maxWidth: 700,
+                mx: 'auto'
+              }}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <Paper
                   sx={{
                     p: 4,
@@ -935,22 +969,29 @@ const Groups = React.memo(({ index }) => {
                   </Box>
                   <Typography
                     variant="h6"
-                    fontWeight="600"
                     gutterBottom
-                    color="text.primary"
-                  >
+                    sx={{
+                      fontWeight: "600",
+                      color: "text.primary"
+                    }}>
                     Add Manually
                   </Typography>
                   <Typography
                     variant="body2"
-                    color="text.secondary"
+                    sx={{
+                      color: "text.secondary"
+                    }}
                   >
                     Add participants one by one
                   </Typography>
                 </Paper>
               </Grid>
 
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <Paper
                   sx={{
                     p: 4,
@@ -992,15 +1033,18 @@ const Groups = React.memo(({ index }) => {
                   </Box>
                   <Typography
                     variant="h6"
-                    fontWeight="600"
                     gutterBottom
-                    color="text.primary"
-                  >
+                    sx={{
+                      fontWeight: "600",
+                      color: "text.primary"
+                    }}>
                     Import CSV
                   </Typography>
                   <Typography
                     variant="body2"
-                    color="text.secondary"
+                    sx={{
+                      color: "text.secondary"
+                    }}
                   >
                     Bulk import from file
                   </Typography>
@@ -1010,8 +1054,8 @@ const Groups = React.memo(({ index }) => {
 
             <Typography
               variant="caption"
-              color="text.secondary"
               sx={{
+                color: "text.secondary",
                 display: 'block',
                 mt: 4,
                 mb: 3

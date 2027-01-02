@@ -134,8 +134,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnProjectUpdate')}
             checked={settings.emailOnProjectUpdate}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-project'
+              }
             }}
           />
         </ListItem>
@@ -152,8 +154,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnNewParticipant')}
             checked={settings.emailOnNewParticipant}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-participant'
+              }
             }}
           />
         </ListItem>
@@ -170,8 +174,10 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnEventReminder')}
             checked={settings.emailOnEventReminder}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-event'
+              }
             }}
           />
         </ListItem>
@@ -188,13 +194,22 @@ const TabSettings = () => {
             edge="end"
             onChange={handleToggle('emailOnReportReady')}
             checked={settings.emailOnReportReady}
-            inputProps={{
+            slotProps={{
+              input: {
               'aria-labelledby': 'switch-list-label-report'
+              }
             }}
           />
         </ListItem>
       </List>
-      <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2} sx={{ mt: 2.5 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          justifyContent: "flex-end",
+          alignItems: "center",
+          mt: 2.5
+        }}>
         <Button variant="outlined" color="secondary" onClick={handleCancel} disabled={!hasChanges || saving}>
           Cancel
         </Button>

@@ -43,7 +43,12 @@ const ManualGroupForm = React.memo(({
 
   return (
     <Stack spacing={2}>
-      <Box display="flex" justifyContent="space-between" alignItems="center">
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center"
+        }}>
         <InputLabel>Group Names</InputLabel>
         <Button
           size="small"
@@ -105,7 +110,12 @@ const GroupNameField = React.memo(({
   const errorMessage = hasError ? errors.groupNames[index] : '';
 
   return (
-    <Box display="flex" alignItems="center" gap={1}>
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1
+      }}>
       <TextField
         fullWidth
         placeholder={`Enter Group Name ${index + 1}`}

@@ -143,12 +143,20 @@ const AddParticipantsDialog = ({
   // Groups tab content
   const groupsTabContent = (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Select multiple groups to add to this event.
       </Typography>
 
       {availableGroups.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 3 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "text.secondary",
+            textAlign: 'center',
+            py: 3
+          }}>
           No available groups to add
         </Typography>
       ) : (
@@ -162,8 +170,18 @@ const AddParticipantsDialog = ({
               border: 1,
               borderColor: 'primary.main'
             }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between">
-                <Typography variant="body2" color="primary.main" fontWeight={500}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between"
+                }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "primary.main",
+                    fontWeight: 500
+                  }}>
                   {selectedGroups.length} group{selectedGroups.length > 1 ? 's' : ''} selected
                 </Typography>
                 <Chip
@@ -178,7 +196,13 @@ const AddParticipantsDialog = ({
 
           {/* Available Groups */}
           <Box>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+                mb: 2
+              }}>
               <Typography variant="subtitle1" sx={{ color: 'primary.main', fontWeight: 600 }}>
                 Available Groups ({availableGroups.length})
               </Typography>
@@ -230,7 +254,9 @@ const AddParticipantsDialog = ({
                       }
                     }}
                   >
-                    <Stack direction="row" alignItems="center" spacing={1.5}>
+                    <Stack direction="row" spacing={1.5} sx={{
+                      alignItems: "center"
+                    }}>
                       <Checkbox
                         checked={isSelected}
                         color="primary"
@@ -245,9 +271,17 @@ const AddParticipantsDialog = ({
                         }}
                       />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={500} noWrap>
+                        <Typography variant="body2" noWrap sx={{
+                          fontWeight: 500
+                        }}>
                           {group.groupName}
-                          <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                          <Typography
+                            component="span"
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              ml: 1
+                            }}>
                             • {group.participants?.length || 0} members
                           </Typography>
                         </Typography>
@@ -266,7 +300,9 @@ const AddParticipantsDialog = ({
   // Participants tab content
   const participantsTabContent = (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{
+        color: "text.secondary"
+      }}>
         Select individual participants to add to this event.
       </Typography>
 
@@ -277,13 +313,6 @@ const AddParticipantsDialog = ({
         value={searchTerm}
         onChange={(e) => onSearchChange(e.target.value)}
         autoComplete="off"
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start">
-              <Search sx={{ color: 'text.secondary', fontSize: '1.5rem' }} />
-            </InputAdornment>
-          ),
-        }}
         sx={{
           '& .MuiOutlinedInput-root': {
             borderRadius: 2,
@@ -306,12 +335,28 @@ const AddParticipantsDialog = ({
             padding: '12px 14px',
           },
         }}
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <Search sx={{ color: 'text.secondary', fontSize: '1.5rem' }} />
+              </InputAdornment>
+            ),
+          }
+        }}
       />
 
       {/* Hide Scheduled Switch */}
       {scheduledParticipantsCount > 0 && (
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             Hide already scheduled ({scheduledParticipantsCount})
           </Typography>
           <Switch
@@ -370,7 +415,9 @@ const AddParticipantsDialog = ({
       {filteredParticipants.length === 0 ? (
         <Box sx={{ textAlign: 'center', py: 4 }}>
           <Search sx={{ fontSize: '2rem', color: 'text.disabled', mb: 1 }} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             {searchTerm.trim()
               ? `No participants found matching "${searchTerm}"`
               : selectedRole
@@ -381,12 +428,24 @@ const AddParticipantsDialog = ({
             }
           </Typography>
           {searchTerm.trim() && (
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                mt: 1,
+                display: 'block'
+              }}>
               Try adjusting your search terms
             </Typography>
           )}
           {(selectedRole || (hideScheduled && scheduledParticipantsCount > 0)) && !searchTerm.trim() && (
-            <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                mt: 1,
+                display: 'block'
+              }}>
               Try adjusting the filters above
             </Typography>
           )}
@@ -402,8 +461,18 @@ const AddParticipantsDialog = ({
               border: 1,
               borderColor: 'secondary.main'
             }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between">
-                <Typography variant="body2" color="secondary.main" fontWeight={500}>
+              <Stack
+                direction="row"
+                sx={{
+                  alignItems: "center",
+                  justifyContent: "space-between"
+                }}>
+                <Typography
+                  variant="body2"
+                  sx={{
+                    color: "secondary.main",
+                    fontWeight: 500
+                  }}>
                   {selectedParticipants.length} participant{selectedParticipants.length > 1 ? 's' : ''} selected
                 </Typography>
                 <Chip
@@ -418,7 +487,13 @@ const AddParticipantsDialog = ({
 
           {/* Available Participants List */}
           <Box>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: "center",
+                justifyContent: "space-between",
+                mb: 2
+              }}>
               <Typography variant="subtitle1" sx={{ color: 'secondary.main', fontWeight: 600 }}>
                 Available Participants ({filteredParticipants.length})
               </Typography>
@@ -473,7 +548,9 @@ const AddParticipantsDialog = ({
                       }
                     }}
                   >
-                    <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+                    <Stack direction="row" spacing={1.5} sx={{
+                      alignItems: "flex-start"
+                    }}>
                       <Checkbox
                         checked={isSelected}
                         color="secondary"
@@ -481,13 +558,27 @@ const AddParticipantsDialog = ({
                         sx={{ mt: -0.5 }}
                       />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Stack direction="row" alignItems="center" spacing={1} sx={{ flexWrap: 'wrap' }}>
-                          <Typography variant="body2" fontWeight={500}>
+                        <Stack
+                          direction="row"
+                          spacing={1}
+                          sx={{
+                            alignItems: "center",
+                            flexWrap: 'wrap'
+                          }}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 500
+                          }}>
                             {participant.participant ?
                               `${participant.participant.firstName || ''} ${participant.participant.lastName || ''}`.trim() :
                               'Unknown Participant'
                             }
-                            <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                            <Typography
+                              component="span"
+                              variant="caption"
+                              sx={{
+                                color: "text.secondary",
+                                ml: 1
+                              }}>
                               • {participant.participant?.role?.title || 'Participant'}
                             </Typography>
                           </Typography>
@@ -564,23 +655,33 @@ const AddParticipantsDialog = ({
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: { 
           maxHeight: '90vh',
           height: 'auto',
           maxWidth: '480px'
+        }
         }
       }}
     >
       <MainCard
         title={
           <Stack direction="column" spacing={0.5}>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{
+              alignItems: "center"
+            }}
+          >
               <Add color="primary" />
               <Typography variant="h6">Add Attendee(s)</Typography>
             </Stack>
             {selectedEvent?.title && (
-              <Typography variant="body2" color="text.secondary" sx={{ pl: 3 }}>
+              <Typography
+                variant="body2"
+                sx={{
+                  color: "text.secondary",
+                  pl: 3
+                }}>
                 {selectedEvent.title}
               </Typography>
             )}
@@ -662,7 +763,7 @@ const AddParticipantsDialog = ({
                     control={<Radio size="small" />}
                     label={
                       <Typography variant="body2">
-                        Move to this session (remove from current sessions)
+                        Move to this session (attendance already taken stays where it is)
                       </Typography>
                     }
                   />
@@ -674,9 +775,9 @@ const AddParticipantsDialog = ({
           {/* Actions */}
           <Stack
             direction="row"
-            justifyContent="flex-end"
             spacing={2}
             sx={{
+              justifyContent: "flex-end",
               p: 3,
               pt: 2,
               flexShrink: 0,

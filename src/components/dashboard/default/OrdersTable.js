@@ -142,7 +142,9 @@ const OrderStatus = ({ status }) => {
   }
 
   return (
-    <Stack direction="row" spacing={1} alignItems="center">
+    <Stack direction="row" spacing={1} sx={{
+      alignItems: "center"
+    }}>
       <Dot color={color} />
       <Typography>{title}</Typography>
     </Stack>

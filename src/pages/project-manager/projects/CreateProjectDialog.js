@@ -19,8 +19,8 @@ import {
   useTheme
 } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
+import { DatePicker } from 'components/dates/DatePicker';
 import {
   CloseOutlined,
   PlusOutlined,
@@ -207,7 +207,8 @@ const CreateProjectDialog = ({
       onClose={onClose}
       maxWidth="md"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        paper: {
         sx: {
           borderRadius: 2,
           maxHeight: '90vh',
@@ -215,6 +216,7 @@ const CreateProjectDialog = ({
           m: { xs: 1, sm: 2 },
           width: { xs: 'calc(100% - 16px)', sm: 'auto' },
           maxWidth: { xs: 'none', sm: 900 }
+        }
         }
       }}
     >
@@ -236,7 +238,7 @@ const CreateProjectDialog = ({
         <Box sx={{ px: 3, py: 2, flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <Grid container spacing={3}>
           {/* Project Name */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               label="Project Name"
@@ -249,7 +251,7 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Description */}
-          <Grid item xs={12}>
+          <Grid size={12}>
             <TextField
               fullWidth
               multiline
@@ -262,7 +264,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Date Range and Status */}
-          <Grid item xs={12} sm={8}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 8
+            }}>
             <LocalizationProvider dateAdapter={AdapterDateFns}>
               <Stack direction="row" spacing={2}>
                 <DatePicker
@@ -349,22 +355,38 @@ const CreateProjectDialog = ({
               </Stack>
               {/* Legend for calendar colors */}
               <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#fff3e0', border: '1px solid #e65100' }} />
-                  <Typography variant="caption" color="text.secondary">Limited</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Limited</Typography>
                 </Stack>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#ff9800' }} />
-                  <Typography variant="caption" color="text.secondary">Busy</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Busy</Typography>
                 </Stack>
-                <Stack direction="row" spacing={0.5} alignItems="center">
+                <Stack direction="row" spacing={0.5} sx={{
+                  alignItems: "center"
+                }}>
                   <Box sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: '#f44336' }} />
-                  <Typography variant="caption" color="text.secondary">Blocked</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>Blocked</Typography>
                 </Stack>
               </Stack>
             </LocalizationProvider>
           </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 4
+            }}>
             <FormControl fullWidth>
               <InputLabel>Status</InputLabel>
               <Select
@@ -379,7 +401,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Instructors */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Primary Instructor</InputLabel>
               <Select
@@ -420,7 +446,11 @@ const CreateProjectDialog = ({
               </Select>
             </FormControl>
           </Grid>
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Second Instructor (Optional)</InputLabel>
               <Select
@@ -463,7 +493,7 @@ const CreateProjectDialog = ({
           </Grid>
 
           {formData.startDate && formData.endDate && (availableInstructors.length === 0 || roomsWithAvailability.filter(r => r.isAvailable).length === 0) && (
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Alert severity="warning">
                 {availableInstructors.length === 0 && roomsWithAvailability.filter(r => r.isAvailable).length === 0
                   ? 'All instructors and rooms are busy during the selected dates.'
@@ -475,7 +505,11 @@ const CreateProjectDialog = ({
           )}
 
           {/* Room */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <FormControl fullWidth>
               <InputLabel>Room</InputLabel>
               <Select
@@ -523,7 +557,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Training Recipient */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <TextField
               fullWidth
               label="Training Recipient"
@@ -534,7 +572,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Location */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <TextField
               fullWidth
               label="Location"
@@ -545,7 +587,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Tags */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography variant="subtitle2" gutterBottom>
               Tags
             </Typography>
@@ -562,7 +608,9 @@ const CreateProjectDialog = ({
                 Add
               </Button>
             </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {formData.tags.map((tag, idx) => (
                 <Chip
                   key={idx}
@@ -575,7 +623,11 @@ const CreateProjectDialog = ({
           </Grid>
 
           {/* Participants */}
-          <Grid item xs={12} sm={6}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6
+            }}>
             <Typography variant="subtitle2" gutterBottom>
               Participants
             </Typography>
@@ -592,7 +644,9 @@ const CreateProjectDialog = ({
                 Add
               </Button>
             </Stack>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={1} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {formData.participants.map((participant, idx) => (
                 <Chip
                   key={idx}

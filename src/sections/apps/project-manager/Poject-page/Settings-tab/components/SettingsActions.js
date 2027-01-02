@@ -18,10 +18,11 @@ const SettingsActions = React.memo(({
     <Stack spacing={1}>
       <Stack
         direction="row"
-        justifyContent="flex-end"
-        alignItems="center"
         spacing={2}
-      >
+        sx={{
+          justifyContent: "flex-end",
+          alignItems: "center"
+        }}>
         <Button 
           variant="outlined" 
           color="secondary"
@@ -41,11 +42,12 @@ const SettingsActions = React.memo(({
       </Stack>
       
       {hasChanges && (
-        <Typography 
-          variant="caption" 
-          color="warning.main" 
-          sx={{ textAlign: 'right' }}
-        >
+        <Typography
+          variant="caption"
+          sx={{
+            color: "warning.main",
+            textAlign: 'right'
+          }}>
           {NOTIFICATION_MESSAGES.UNSAVED_CHANGES}
         </Typography>
       )}

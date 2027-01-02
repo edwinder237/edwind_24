@@ -78,7 +78,11 @@ const ConfirmEmailPage = () => {
                 <Typography variant="h5" gutterBottom>
                   Thank You
                 </Typography>
-                <Typography color="text.secondary" sx={{ mb: 3 }}>
+                <Typography
+                  sx={{
+                    color: "text.secondary",
+                    mb: 3
+                  }}>
                   Your email address is confirmed. Please sign in once more.
                 </Typography>
               </>

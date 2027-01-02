@@ -146,7 +146,12 @@ const EnterprisePage = () => {
               <Typography variant="h3" gutterBottom>
                 Thank You!
               </Typography>
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 3
+                }}>
                 We&apos;ve received your enterprise inquiry. Our sales team will reach out to you within 1 business day.
               </Typography>
               <Button
@@ -164,9 +169,15 @@ const EnterprisePage = () => {
             </CardContent>
           </Card>
         ) : (
-          <Grid container spacing={4} justifyContent="center">
+          <Grid container spacing={4} sx={{
+            justifyContent: "center"
+          }}>
             {/* Left: Features */}
-            <Grid item xs={12} md={5}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 5
+              }}>
               <Typography variant="h3" sx={{ color: 'white', fontWeight: 700, mb: 2 }}>
                 Enterprise Plan
               </Typography>
@@ -182,9 +193,11 @@ const EnterprisePage = () => {
                     </ListItemIcon>
                     <ListItemText
                       primary={feature}
-                      primaryTypographyProps={{
+                      slotProps={{
+                        primary: {
                         variant: 'body1',
                         sx: { color: 'rgba(255,255,255,0.9)' }
+                        }
                       }}
                     />
                   </ListItem>
@@ -193,13 +206,22 @@ const EnterprisePage = () => {
             </Grid>
 
             {/* Right: Form */}
-            <Grid item xs={12} md={7}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 7
+              }}>
               <Card sx={{ borderRadius: 3, boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}>
                 <CardContent sx={{ p: { xs: 3, md: 4 } }}>
                   <Typography variant="h4" sx={{ fontWeight: 600, mb: 1 }}>
                     Talk to Sales
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      color: "text.secondary",
+                      mb: 3
+                    }}>
                     Fill out the form below and our team will get back to you within 1 business day.
                   </Typography>
 
@@ -211,19 +233,29 @@ const EnterprisePage = () => {
 
                   <Box component="form" onSubmit={handleSubmit}>
                     <Grid container spacing={2}>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
                           label="Full Name"
                           value={formData.name}
                           onChange={handleChange('name')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <UserOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
@@ -231,43 +263,59 @@ const EnterprisePage = () => {
                           type="email"
                           value={formData.email}
                           onChange={handleChange('email')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <MailOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           required
                           label="Company Name"
                           value={formData.company}
                           onChange={handleChange('company')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <BankOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12} sm={6}>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 6
+                        }}>
                         <TextField
                           fullWidth
                           label="Phone (Optional)"
                           value={formData.phone}
                           onChange={handleChange('phone')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <PhoneOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <TextField
                           fullWidth
                           select
                           label="Team Size"
                           value={formData.teamSize}
                           onChange={handleChange('teamSize')}
-                          InputProps={{
+                          slotProps={{
+                            input: {
                             startAdornment: <TeamOutlined style={{ marginRight: 8, color: '#999' }} />
+                            }
                           }}
                         >
                           <MenuItem value="">Select...</MenuItem>
@@ -278,7 +326,7 @@ const EnterprisePage = () => {
                           <MenuItem value="5000+">5,000+</MenuItem>
                         </TextField>
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <TextField
                           fullWidth
                           label="Tell us about your needs (Optional)"
@@ -289,7 +337,7 @@ const EnterprisePage = () => {
                           placeholder="What are you looking to achieve with EDBAHN? Any specific requirements like SSO, compliance, custom integrations?"
                         />
                       </Grid>
-                      <Grid item xs={12}>
+                      <Grid size={12}>
                         <Button
                           type="submit"
                           variant="contained"
@@ -315,7 +363,13 @@ const EnterprisePage = () => {
         )}
 
         {/* Footer */}
-        <Typography variant="body2" color="rgba(255,255,255,0.5)" textAlign="center" sx={{ mt: 4 }}>
+        <Typography
+          variant="body2"
+          sx={{
+            color: "rgba(255,255,255,0.5)",
+            textAlign: "center",
+            mt: 4
+          }}>
           Or email us directly at{' '}
           <Box component="a" href={`mailto:${SUPPORT_EMAIL}`} sx={{ color: '#1976d2' }}>
             {SUPPORT_EMAIL}

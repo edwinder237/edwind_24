@@ -25,12 +25,17 @@ const WelcomeBanner = () => {
       }}
     >
       <Grid container>
-        <Grid item md={6} sm={6} xs={12}>
+        <Grid
+          size={{
+            md: 6,
+            sm: 6,
+            xs: 12
+          }}>
           <Stack spacing={2} sx={{ padding: 3.4 }}>
-            <Typography variant="h2" color={theme.palette.background.paper}>
+            <Typography sx={{ color: theme.palette.background.paper }} variant="h2">
               Welcome to Mantis
             </Typography>
-            <Typography variant="h6" color={theme.palette.background.paper}>
+            <Typography sx={{ color: theme.palette.background.paper }} variant="h6">
               The purpose of a product update is to add new features, fix bugs or improve the performance of the product.
             </Typography>
             <Box>
@@ -44,8 +49,19 @@ const WelcomeBanner = () => {
             </Box>
           </Stack>
         </Grid>
-        <Grid item sm={6} xs={12} sx={{ display: { xs: 'none', sm: 'initial' } }}>
-          <Stack sx={{ position: 'relative', pr: { sm: 3, md: 8 } }} justifyContent="center" alignItems="flex-end">
+        <Grid
+          sx={{ display: { xs: 'none', sm: 'initial' } }}
+          size={{
+            sm: 6,
+            xs: 12
+          }}>
+          <Stack
+            sx={{
+              justifyContent: "center",
+              alignItems: "flex-end",
+              position: 'relative',
+              pr: { sm: 3, md: 8 }
+            }}>
             <CardMedia sx={{ width: 'inherit' }} component="img" src={WelcomeImage} alt="Welcome" />
             <Box sx={{ position: 'absolute', bottom: 0, right: '10%' }}>
               <CardMedia component="img" src={WelcomeImageArrow} alt="Welcome Arrow" />

@@ -1,9 +1,11 @@
 // Run with: node --test tests/unit/participantTools.test.mjs
-// Participant tools are looked up through the caller's organisation.
+// Participant tools are looked up through req.db, which holds the caller's own records only.
 // Organisation A has sub-organisations 1 and 2; organisation B has 3.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { register } from 'node:module';
+import { model } from '../helpers/stubDb.mjs';
 import {
   readParticipantId,
   readNumericId,
@@ -14,6 +16,8 @@ import {
   eventAttendeesWhere,
   shapeEventParticipants,
 } from '../../src/lib/participants/toolAccessScope.js';
+
+register('../helpers/routeLoader.mjs', import.meta.url);
 
 const A = [1, 2];
 const B = [3];
@@ -28,8 +32,8 @@ const rows = {
     { id: 72, sub_organizationId: 3 },
   ],
   toolAccesses: [
-    { id: 81, participantId: 'pa-1' },
-    { id: 82, participantId: 'pb-1' },
+    { id: 81, participantId: 'pa-1', participant: { sub_organization: 1 } },
+    { id: 82, participantId: 'pb-1', participant: { sub_organization: 3 } },
   ],
   events: [
     { id: 91, projectId: 10, project: { sub_organizationId: 1 } },
@@ -37,13 +41,11 @@ const rows = {
   ],
 };
 
-// A stand-in that applies exactly the where clauses the module uses
-const db = {
-  participants: { findFirst: async ({ where }) => rows.participants.find((p) => p.id === where.id && where.sub_organization.in.includes(p.sub_organization)) || null },
-  organization_tools: { findFirst: async ({ where }) => rows.organization_tools.find((t) => t.id === where.id && where.sub_organizationId.in.includes(t.sub_organizationId)) || null },
-  toolAccesses: { findFirst: async ({ where }) => rows.toolAccesses.find((t) => t.id === where.id && t.participantId === where.participantId) || null },
-  events: { findFirst: async ({ where }) => rows.events.find((e) => e.id === where.id && where.project.sub_organizationId.in.includes(e.project.sub_organizationId)) || null },
-};
+const db = Object.fromEntries(Object.entries(rows).map(([name, all]) => [name, model(all)]));
+globalThis.prisma = db;
+const { createScopedDb } = await import('../../src/lib/api/scopedDb.js');
+/** req.db of somebody who may reach these sub-organisations */
+const of = (subOrganizationIds) => createScopedDb({ subOrganizationIds }, db);
 
 test('ids are read strictly', () => {
   assert.equal(readParticipantId('3f2b1c9e-1111-4222-8333-944455556666'), '3f2b1c9e-1111-4222-8333-944455556666');
@@ -57,33 +59,34 @@ test('ids are read strictly', () => {
 });
 
 test("a participant is found only in its own organisation", async () => {
-  await requireParticipant(db, A, 'pa-1');
-  await requireParticipant(db, B, 'pb-1');
-  await assert.rejects(requireParticipant(db, A, 'pb-1'), /Participant not found/);
-  await assert.rejects(requireParticipant(db, B, 'pa-1'), /Participant not found/);
-  await assert.rejects(requireParticipant(db, [], 'pa-1'), /Participant not found/);
+  await requireParticipant(of(A), 'pa-1');
+  await requireParticipant(of(B), 'pb-1');
+  await assert.rejects(requireParticipant(of(A), 'pb-1'), /Participant not found/);
+  await assert.rejects(requireParticipant(of(B), 'pa-1'), /Participant not found/);
+  await assert.rejects(requireParticipant(of([]), 'pa-1'), /Participant not found/);
 });
 
 test("an organisation tool must be the organisation's own", async () => {
-  assert.equal(await readOwnOrganizationToolId(db, A, undefined), undefined);
-  assert.equal(await readOwnOrganizationToolId(db, A, null), null);
-  assert.equal(await readOwnOrganizationToolId(db, A, ''), null);
-  assert.equal(await readOwnOrganizationToolId(db, A, '71'), 71);
-  await assert.rejects(readOwnOrganizationToolId(db, A, 72), /Organisation tool not found/);
-  await assert.rejects(readOwnOrganizationToolId(db, B, 71), /Organisation tool not found/);
-  await assert.rejects(readOwnOrganizationToolId(db, A, 'x'), /Invalid organisation tool/);
+  assert.equal(await readOwnOrganizationToolId(of(A), undefined), undefined);
+  assert.equal(await readOwnOrganizationToolId(of(A), null), null);
+  assert.equal(await readOwnOrganizationToolId(of(A), ''), null);
+  assert.equal(await readOwnOrganizationToolId(of(A), '71'), 71);
+  await assert.rejects(readOwnOrganizationToolId(of(A), 72), /Organisation tool not found/);
+  await assert.rejects(readOwnOrganizationToolId(of(B), 71), /Organisation tool not found/);
+  await assert.rejects(readOwnOrganizationToolId(of(A), 'x'), /Invalid organisation tool/);
 });
 
 test("a tool login must be that participant's", async () => {
-  await requireToolAccess(db, 'pa-1', 81);
-  await assert.rejects(requireToolAccess(db, 'pa-1', 82), /Tool access not found/);
-  await assert.rejects(requireToolAccess(db, 'pb-1', 81), /Tool access not found/);
+  await requireToolAccess(of(A), 'pa-1', 81);
+  await assert.rejects(requireToolAccess(of(A), 'pa-1', 82), /Tool access not found/);
+  await assert.rejects(requireToolAccess(of(A), 'pb-1', 81), /Tool access not found/);
+  await assert.rejects(requireToolAccess(of(B), 'pa-1', 81), /Tool access not found/);
 });
 
 test("an event is found only in a project of the caller's organisation", async () => {
-  assert.deepEqual(await requireEvent(db, A, 91), { id: 91, projectId: 10, project: { sub_organizationId: 1 } });
-  await assert.rejects(requireEvent(db, A, 92), /Event not found/);
-  await assert.rejects(requireEvent(db, B, 91), /Event not found/);
+  assert.deepEqual(await requireEvent(of(A), 91), { id: 91, projectId: 10 });
+  await assert.rejects(requireEvent(of(A), 92), /Event not found/);
+  await assert.rejects(requireEvent(of(B), 91), /Event not found/);
 });
 
 test("attendees come only from the event's own project", () => {
@@ -128,18 +131,18 @@ test('a participant from another organisation stays in the list without tool log
 test('the three routes look records up through the organisation and answer without error details', async () => {
   const read = (p) => readFile(new URL(`../../src/pages/api/participants/${p}`, import.meta.url), 'utf8');
   const event = await read('fetch-event-participants-with-tools.js');
-  assert.match(event, /const event = await requireEvent\(prisma, subOrganizationIds, eventId\);/);
+  assert.match(event, /const event = await requireEvent\(req\.db, req\.body\.eventId\);/);
   assert.match(event, /where: eventAttendeesWhere\(event\.id, event\.projectId\)/);
   assert.match(event, /shapeEventParticipants\(eventAttendees, subOrganizationIds\)/);
 
   const list = await read('[participantId]/tool-access.js');
   const one = await read('[participantId]/tool-access/[toolAccessId].js');
   for (const [name, src] of [['tool-access', list], ['tool-access/[id]', one]]) {
-    assert.match(src, /await requireParticipant\(prisma, req\.orgContext\.subOrganizationIds, participantId\);/, name);
+    assert.match(src, /await requireParticipant\(req\.db, participantId\);/, name);
     assert.doesNotMatch(src, /error\.message|parseInt\(|createdBy: 'user'|updatedBy: 'user'/, name);
-    assert.doesNotMatch(src, /prisma\.participants\.findUnique/, name);
+    assert.doesNotMatch(src, /\bprisma\b/, name);
   }
-  assert.match(list, /readOwnOrganizationToolId\(prisma, req\.orgContext\.subOrganizationIds, req\.body\.organizationToolId\)/);
-  assert.match(one, /readOwnOrganizationToolId\(prisma, req\.orgContext\.subOrganizationIds, req\.body\.organizationToolId\)/);
-  assert.match(one, /requireToolAccess\(prisma, participantId, toolAccessId\)/);
+  assert.match(list, /readOwnOrganizationToolId\(req\.db, req\.body\.organizationToolId\)/);
+  assert.match(one, /readOwnOrganizationToolId\(req\.db, req\.body\.organizationToolId\)/);
+  assert.match(one, /requireToolAccess\(req\.db, participantId, toolAccessId\)/);
 });

@@ -244,13 +244,21 @@ const SingleParticipantForm = ({
     switch (activeStep) {
       case 0:
         return (
-          <Stack spacing={3} pr={6}>
-            <Typography variant="h6" color="text.primary">
+          <Stack spacing={3} sx={{
+            pr: 6
+          }}>
+            <Typography variant="h6" sx={{
+              color: "text.primary"
+            }}>
               Enter participant details
             </Typography>
             
             <Grid container spacing={3}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="First Name"
@@ -264,7 +272,11 @@ const SingleParticipantForm = ({
                 />
               </Grid>
               
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Last Name"
@@ -278,7 +290,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
               
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Email Address"
@@ -293,7 +305,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="External ID (Optional)"
@@ -305,7 +317,7 @@ const SingleParticipantForm = ({
                 />
               </Grid>
 
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <FormControl fullWidth error={formik.touched.roleId && Boolean(formik.errors.roleId)}>
                   <InputLabel>Role</InputLabel>
                   <Select
@@ -318,7 +330,9 @@ const SingleParticipantForm = ({
                   >
                     {loadingRoles ? (
                       <MenuItem disabled>
-                        <Stack direction="row" alignItems="center" spacing={1}>
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           <CircularProgress size={16} />
                           <Typography>Loading roles...</Typography>
                         </Stack>
@@ -329,7 +343,9 @@ const SingleParticipantForm = ({
                           <Stack>
                             <Typography variant="body1">{role.title}</Typography>
                             {role.description && (
-                              <Typography variant="caption" color="text.secondary">
+                              <Typography variant="caption" sx={{
+                                color: "text.secondary"
+                              }}>
                                 {role.description}
                               </Typography>
                             )}
@@ -350,7 +366,9 @@ const SingleParticipantForm = ({
       case 1:
         return (
           <Stack spacing={3}>
-            <Typography variant="h6" color="text.primary">
+            <Typography variant="h6" sx={{
+              color: "text.primary"
+            }}>
               Assign to a group (Optional)
             </Typography>
             
@@ -389,7 +407,9 @@ const SingleParticipantForm = ({
                 }}
               >
                 <MenuItem value="">
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box
                       sx={{
                         width: 12,
@@ -403,7 +423,9 @@ const SingleParticipantForm = ({
                 </MenuItem>
                 {groups && groups.map((group, index) => (
                   <MenuItem key={group?.id || index} value={group?.groupName || ''}>
-                    <Stack direction="row" alignItems="center" spacing={1}>
+                    <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                    }}>
                       <Box
                         sx={{
                           width: 12,
@@ -426,15 +448,23 @@ const SingleParticipantForm = ({
                 <FormHelperText>{formik.errors.group}</FormHelperText>
               )}
             </FormControl>
-
+            
             {formik.values.group && (
               <Fade in>
                 <Paper sx={{ p: 2, bgcolor: 'action.hover' }}>
-                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{
+                      alignItems: "center",
+                      mb: 1
+                    }}>
                     <TeamOutlined />
                     <Typography variant="subtitle2">Group Information</Typography>
                   </Stack>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     {formik.values.group ? (
                       <>
                         {formik.values.firstName} will be added to the "{formik.values.group}" group
@@ -455,14 +485,18 @@ const SingleParticipantForm = ({
       case 2:
         return (
           <Stack spacing={3}>
-            <Typography variant="h6" color="text.primary">
+            <Typography variant="h6" sx={{
+              color: "text.primary"
+            }}>
               Review participant information
             </Typography>
-            
+
             <Paper sx={{ p: 3, bgcolor: 'background.default' }}>
               <Grid container spacing={2}>
-                <Grid item xs={12}>
-                  <Stack direction="row" alignItems="center" spacing={2}>
+                <Grid size={12}>
+                  <Stack direction="row" spacing={2} sx={{
+                    alignItems: "center"
+                  }}>
                     <Avatar
                       sx={{ 
                         width: 48, 
@@ -478,33 +512,41 @@ const SingleParticipantForm = ({
                       <Typography variant="h6">
                         {formik.values.firstName} {formik.values.lastName}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         {formik.values.email}
                       </Typography>
                     </Stack>
                   </Stack>
                 </Grid>
                 
-                <Grid item xs={12}>
+                <Grid size={12}>
                   <Divider sx={{ my: 1 }} />
                 </Grid>
                 
-                <Grid item xs={6}>
-                  <Typography variant="body2" color="text.secondary">Role</Typography>
+                <Grid size={6}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>Role</Typography>
                   <Typography variant="body1">
                     {participantRoles.find(r => r.id === formik.values.roleId)?.title || 'Unknown Role'}
                   </Typography>
                 </Grid>
 
                 {formik.values.externalId && (
-                  <Grid item xs={6}>
-                    <Typography variant="body2" color="text.secondary">External ID</Typography>
+                  <Grid size={6}>
+                    <Typography variant="body2" sx={{
+                      color: "text.secondary"
+                    }}>External ID</Typography>
                     <Typography variant="body1">{formik.values.externalId}</Typography>
                   </Grid>
                 )}
 
-                <Grid item xs={6}>
-                  <Typography variant="body2" color="text.secondary">Group</Typography>
+                <Grid size={6}>
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>Group</Typography>
                   <Chip
                     label={formik.values.group || "No Group"}
                     size="small"
@@ -516,7 +558,7 @@ const SingleParticipantForm = ({
                 </Grid>
               </Grid>
             </Paper>
-
+      
             <Collapse in={!!submitError}>
               <Alert 
                 severity="error" 
@@ -543,7 +585,7 @@ const SingleParticipantForm = ({
   };
 
   if (!isOpen) return null;
-
+      
   return (
     <Card 
       sx={{ 
@@ -566,9 +608,9 @@ const SingleParticipantForm = ({
         }
         sx={{ flexShrink: 0 }}
       />
-      
+
       <Divider />
-      
+
       <CardContent 
         sx={{ 
           p: { xs: 2, sm: 3 },
@@ -616,7 +658,8 @@ const SingleParticipantForm = ({
             {steps.map((label, index) => (
               <Step key={label}>
                 <StepLabel
-                  StepIconComponent={({ active, completed }) => (
+                  slots={{
+                    stepIcon: ({ active, completed }) => (
                     <Box
                       sx={{
                         width: { xs: 24, sm: 32 },
@@ -639,7 +682,8 @@ const SingleParticipantForm = ({
                     >
                       {completed ? <CheckCircleOutlined style={{ fontSize: 16 }} /> : index + 1}
                     </Box>
-                  )}
+                    )
+                  }}
                 >
                   {label}
                 </StepLabel>
@@ -661,13 +705,16 @@ const SingleParticipantForm = ({
         <Box sx={{ flexShrink: 0, mt: 'auto' }}>
           <Divider sx={{ my: { xs: 2, sm: 3 } }} />
 
-          <Stack 
-            direction={{ xs: 'column', sm: 'row' }} 
-            justifyContent="space-between" 
-            alignItems={{ xs: 'stretch', sm: 'center' }}
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
             spacing={{ xs: 2, sm: 0 }}
-          >
-            <Stack direction="row" spacing={1} justifyContent={{ xs: 'center', sm: 'flex-start' }}>
+            sx={{
+              justifyContent: "space-between",
+              alignItems: { xs: 'stretch', sm: 'center' }
+            }}>
+            <Stack direction="row" spacing={1} sx={{
+              justifyContent: { xs: 'center', sm: 'flex-start' }
+            }}>
               {activeStep > 0 && (
                 <Button onClick={handleBack} disabled={isSubmitting} size="small">
                   Back
@@ -678,7 +725,9 @@ const SingleParticipantForm = ({
               </Button>
             </Stack>
 
-            <Stack direction="row" spacing={1} justifyContent={{ xs: 'center', sm: 'flex-end' }}>
+            <Stack direction="row" spacing={1} sx={{
+              justifyContent: { xs: 'center', sm: 'flex-end' }
+            }}>
               <Button onClick={onCancel} disabled={isSubmitting} size="small">
                 Cancel
               </Button>

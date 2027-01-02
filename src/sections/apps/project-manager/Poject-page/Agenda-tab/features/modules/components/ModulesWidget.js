@@ -107,7 +107,9 @@ const Moduleswidget = React.memo(({ eventState }) => {
       <MainCard
         sx={{ height: 'fit-content' }}
         title={
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Typography variant="h6">Course Content</Typography>
           </Stack>
         }
@@ -141,8 +143,16 @@ const Moduleswidget = React.memo(({ eventState }) => {
         }
       }}
       title={
-        <Stack direction="row" alignItems="center" spacing={1} justifyContent="space-between">
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <IconButton
               size="small"
               onClick={() => setSectionCollapsed(!sectionCollapsed)}
@@ -222,7 +232,13 @@ const Moduleswidget = React.memo(({ eventState }) => {
                       }
                     }}
                   >
-                    <Stack direction="row" alignItems="center" spacing={1} sx={{ width: '100%' }}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "center",
+                        width: '100%'
+                      }}>
                       {isCompleted && (
                         <CheckCircleOutlined
                           sx={{

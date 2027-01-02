@@ -141,7 +141,13 @@ function ReactTable({ columns, data, onParticipantClick }) {
 
   return (
     <>
-      <Stack direction="row" spacing={2} justifyContent="space-between" sx={{ padding: 2 }}>
+      <Stack
+        direction="row"
+        spacing={2}
+        sx={{
+          justifyContent: "space-between",
+          padding: 2
+        }}>
         <GlobalFilter preGlobalFilteredRows={preGlobalFilteredRows} globalFilter={state.globalFilter} setGlobalFilter={setGlobalFilter} />
         <CSVExport data={rows.map((d) => d.original)} filename={'project-assessments.csv'} />
       </Stack>
@@ -349,10 +355,17 @@ const ProjectAssessmentsTab = () => {
     return (
       <MainCard content={false}>
         <Stack spacing={2} sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Typography variant="h4">Project Assessments</Typography>
           </Stack>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             View and manage all assessments assigned to this project
           </Typography>
         </Stack>
@@ -368,7 +381,12 @@ const ProjectAssessmentsTab = () => {
     return (
       <MainCard content={false}>
         <Stack spacing={2} sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Typography variant="h4">Project Assessments</Typography>
           </Stack>
           <Alert severity="error">
@@ -383,10 +401,17 @@ const ProjectAssessmentsTab = () => {
     <>
       <MainCard content={false}>
         <Stack spacing={2} sx={{ p: 2 }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}>
             <Typography variant="h4">Project Assessments</Typography>
           </Stack>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             View and manage all assessments assigned to this project
           </Typography>
         </Stack>

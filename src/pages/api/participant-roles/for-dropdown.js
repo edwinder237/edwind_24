@@ -1,13 +1,10 @@
 import { createHandler } from '../../../lib/api/createHandler';
-import { scopedFindMany } from '../../../lib/prisma/scopedQueries.js';
 
 export default createHandler({
   scope: 'org',
   GET: async (req, res) => {
-    const { orgContext } = req;
-
     // Fetch active participant roles scoped to user's accessible sub-organizations
-    const participantRoles = await scopedFindMany(orgContext, 'sub_organization_participant_role', {
+    const participantRoles = await req.db.sub_organization_participant_role.findMany({
       where: {
         isActive: true
       },

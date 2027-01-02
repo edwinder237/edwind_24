@@ -78,6 +78,12 @@ export const useAgendaState = () => {
             });
           }
         }, 100);
+      } else {
+        // Today is none of the project's days: the agenda says so above its first day
+        window.dispatchEvent(new CustomEvent('agenda:noToday'));
+        setTimeout(() => {
+          document.getElementById('agenda-no-today')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
       }
       return;
     }

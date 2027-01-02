@@ -168,7 +168,12 @@ const SalesChart = () => {
   return (
     <MainCard sx={{ mt: 1 }} content={false}>
       <Box sx={{ p: 2.5, pb: 0 }}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between"
+          }}>
           <Stack spacing={1.5}>
             <Typography variant="h6" color="secondary">
               Net Profit

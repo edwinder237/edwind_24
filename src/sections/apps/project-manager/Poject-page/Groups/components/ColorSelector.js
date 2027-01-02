@@ -52,14 +52,14 @@ const ColorSelector = React.memo(({
   }, [isMultipleMode, setFieldValue]);
 
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Grid container spacing={2}>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <Typography variant="subtitle1">
             Background Color {isMultipleMode && '(Applied to all groups)'}
           </Typography>
         </Grid>
-        <Grid item xs={12}>
+        <Grid size={12}>
           <FormControl>
             <RadioGroup
               row

@@ -133,8 +133,8 @@ function ToolTemplatesTab() {
         Cell: ({ value }) => (
           <Typography
             variant="body2"
-            color="text.secondary"
             sx={{
+              color: "text.secondary",
               maxWidth: 300,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -316,7 +316,9 @@ function ToolTemplatesTab() {
   return (
     <>
       <Box sx={{ mb: 3 }}>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{
+          color: "text.secondary"
+        }}>
           Manage your organization&apos;s tool templates. Define tools once (name, URL, description) and reuse them when assigning access to participants — only a username and password will be needed.
         </Typography>
       </Box>
@@ -337,7 +339,11 @@ function ToolTemplatesTab() {
         <MainCard title={editingTool ? 'Edit Tool Template' : 'Add New Tool Template'} content={false} sx={{ m: 0 }}>
           <DialogContent>
             <Grid container spacing={2} sx={{ mt: 1 }}>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Tool Name"
@@ -347,7 +353,11 @@ function ToolTemplatesTab() {
                   placeholder="e.g., Salesforce CRM"
                 />
               </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 6
+                }}>
                 <TextField
                   fullWidth
                   label="Tool Type"
@@ -356,7 +366,7 @@ function ToolTemplatesTab() {
                   placeholder="e.g., crm, lms, dashboard"
                 />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Tool URL"
@@ -365,7 +375,7 @@ function ToolTemplatesTab() {
                   placeholder="https://example.com"
                 />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <TextField
                   fullWidth
                   label="Description"

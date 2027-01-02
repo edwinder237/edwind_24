@@ -31,7 +31,7 @@ import {
 } from '@mui/material';
 
 // date pickers
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { DatePicker } from 'components/dates/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import dayjs from 'dayjs';
@@ -114,16 +114,28 @@ const MetricCard = ({ title, value, subtitle, icon, color = 'primary', loading =
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
-        <Stack direction="row" justifyContent="space-between" alignItems="flex-start">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "flex-start"
+          }}>
           <Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1
+              }}>
               {title}
             </Typography>
             <Typography variant="h3" sx={{ mb: 1 }}>
               {value}
             </Typography>
             {subtitle && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {subtitle}
               </Typography>
             )}
@@ -179,12 +191,22 @@ const ProviderBreakdown = ({ data, loading }) => {
 
             return (
               <Box key={item.provider}>
-                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                <Stack
+                  direction="row"
+                  sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    mb: 0.5
+                  }}>
+                  <Stack direction="row" spacing={1} sx={{
+                    alignItems: "center"
+                  }}>
                     <Box sx={{ color }}>{providerIcons[item.provider]}</Box>
                     <Typography variant="body2">{providerLabels[item.provider] || item.provider}</Typography>
                   </Stack>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{
+                    fontWeight: 600
+                  }}>
                     {item.count.toLocaleString()} ({percentage.toFixed(1)}%)
                   </Typography>
                 </Stack>
@@ -201,7 +223,9 @@ const ProviderBreakdown = ({ data, loading }) => {
                     }
                   }}
                 />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Est. cost: ${(item.cost || 0).toFixed(4)}
                 </Typography>
               </Box>
@@ -329,7 +353,9 @@ const CostByOrgChart = ({ data, totalCost = 0, neonCost = 0, globalTotals = null
           <ReactApexChart options={options} series={chartData.series} type="donut" height={320} />
         ) : (
           <Box sx={{ height: 300, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Typography color="text.secondary">No organization cost data</Typography>
+            <Typography sx={{
+              color: "text.secondary"
+            }}>No organization cost data</Typography>
           </Box>
         )}
       </CardContent>
@@ -372,7 +398,11 @@ const UsersTable = ({ data, loading }) => {
               {data.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} align="center">
-                    <Typography color="text.secondary" sx={{ py: 3 }}>
+                    <Typography
+                      sx={{
+                        color: "text.secondary",
+                        py: 3
+                      }}>
                       No user data available
                     </Typography>
                   </TableCell>
@@ -381,17 +411,23 @@ const UsersTable = ({ data, loading }) => {
                 data.map((user, index) => (
                   <TableRow key={user.userId || index} hover>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 600
+                      }}>
                         {index + 1}
                       </Typography>
                     </TableCell>
                     <TableCell>
                       <Box>
-                        <Typography variant="body2" fontWeight={500}>
+                        <Typography variant="body2" sx={{
+                          fontWeight: 500
+                        }}>
                           {user.userName || 'Unknown'}
                         </Typography>
                         {user.userEmail && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {user.userEmail}
                           </Typography>
                         )}
@@ -399,11 +435,15 @@ const UsersTable = ({ data, loading }) => {
                     </TableCell>
                     <TableCell>
                       <Box>
-                        <Typography variant="body2" fontWeight={500}>
+                        <Typography variant="body2" sx={{
+                          fontWeight: 500
+                        }}>
                           {user.organizationName || '-'}
                         </Typography>
                         {user.subOrganizationName && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {user.subOrganizationName}
                           </Typography>
                         )}
@@ -413,7 +453,9 @@ const UsersTable = ({ data, loading }) => {
                       <Typography variant="body2">{user.count?.toLocaleString()}</Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 600
+                      }}>
                         ${(user.cost || 0).toFixed(4)}
                       </Typography>
                     </TableCell>
@@ -498,7 +540,11 @@ const OrganizationsTable = ({ data, neonCost = 0, resendCost = 0, mapsCost = 0, 
               {data.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={10} align="center">
-                    <Typography color="text.secondary" sx={{ py: 3 }}>
+                    <Typography
+                      sx={{
+                        color: "text.secondary",
+                        py: 3
+                      }}>
                       No usage data available
                     </Typography>
                   </TableCell>
@@ -513,12 +559,16 @@ const OrganizationsTable = ({ data, neonCost = 0, resendCost = 0, mapsCost = 0, 
                     return (
                       <TableRow key={org.organizationId || index} hover>
                         <TableCell>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 600
+                          }}>
                             {index + 1}
                           </Typography>
                         </TableCell>
                         <TableCell>
-                          <Typography variant="body2" fontWeight={500}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 500
+                          }}>
                             {org.organizationName || 'Unknown'}
                           </Typography>
                         </TableCell>
@@ -602,7 +652,9 @@ const OrganizationsTable = ({ data, neonCost = 0, resendCost = 0, mapsCost = 0, 
                           </Typography>
                         </TableCell>
                         <TableCell align="right">
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{
+                            fontWeight: 600
+                          }}>
                             ${orgTotalCost.toFixed(4)}
                           </Typography>
                         </TableCell>
@@ -612,12 +664,19 @@ const OrganizationsTable = ({ data, neonCost = 0, resendCost = 0, mapsCost = 0, 
                   {/* Totals Row */}
                   <TableRow sx={{ bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
                     <TableCell colSpan={2}>
-                      <Typography variant="body2" fontWeight={700}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 700
+                      }}>
                         Total
                       </Typography>
                     </TableCell>
                     <TableCell align="center">
-                      <Typography variant="body2" fontWeight={600} sx={{ color: '#10B981' }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: '#10B981'
+                        }}>
                         {(() => {
                           const count = data.filter(org => org.subscription?.status === 'active').length;
                           return `${count} subscriber${count !== 1 ? 's' : ''}`;
@@ -625,35 +684,61 @@ const OrganizationsTable = ({ data, neonCost = 0, resendCost = 0, mapsCost = 0, 
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600} sx={{ color: '#6366F1' }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: '#6366F1'
+                        }}>
                         {data.reduce((sum, org) => sum + (org.userCount || 0), 0)}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600}>{displayedTotalCalls.toLocaleString()}</Typography>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 600
+                      }}>{displayedTotalCalls.toLocaleString()}</Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 600
+                      }}>
                         ${totalApiCost.toFixed(4)}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600} sx={{ color: '#00E599' }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: '#00E599'
+                        }}>
                         ${displayedNeonCost.toFixed(4)}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600} sx={{ color: '#10B981' }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: '#10B981'
+                        }}>
                         ${displayedEmailCost.toFixed(4)}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={600} sx={{ color: '#4285F4' }}>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontWeight: 600,
+                          color: '#4285F4'
+                        }}>
                         ${displayedMapsCost.toFixed(4)}
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Typography variant="body2" fontWeight={700}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 700
+                      }}>
                         ${(totalApiCost + displayedNeonCost + displayedEmailCost + displayedMapsCost).toFixed(4)}
                       </Typography>
                     </TableCell>
@@ -680,7 +765,12 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -694,11 +784,19 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <DatabaseOutlined style={{ fontSize: 24, color: '#00E599' }} />
             <Typography variant="h6">Neon Database Usage</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.message || 'Neon API not configured. Add NEON_API_KEY to environment variables.'}
           </Typography>
         </CardContent>
@@ -775,8 +873,16 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <DatabaseOutlined style={{ fontSize: 24, color: '#00E599' }} />
             <Typography variant="h6">Neon Database Usage</Typography>
             <Tooltip
@@ -826,7 +932,9 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {organizationName && (
               <Chip
                 label={organizationName}
@@ -854,16 +962,31 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
 
         <Grid container spacing={3}>
           {/* Compute Hours */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ClockCircleOutlined style={{ color: theme.palette.primary.main }} />
-                <Typography variant="body2" color="text.secondary">Compute</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Compute</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.computeHours || '0'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${rawMetrics.computeHours || 0}` : `/ ${limits.computeHours}`} CU-hrs
               </Typography>
               <LinearProgress
@@ -872,20 +995,39 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 color={getProgressColor(computePercent)}
                 sx={{ mt: 1, height: 6, borderRadius: 3 }}
               />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.computePerHour}/hr
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : costs.compute?.overage > 0 ? (
-                  <Typography variant="caption" color="error.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "error.main",
+                      fontWeight: "medium"
+                    }}>
                     +{costs.compute.overage.toFixed(1)}h → {formatCost(costs.compute.cost)}
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="success.main">
+                  <Typography variant="caption" sx={{
+                    color: "success.main"
+                  }}>
                     Free tier
                   </Typography>
                 )}
@@ -894,16 +1036,31 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Storage */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CloudServerOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Storage</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Storage</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.storageSizeGB || '0'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${rawMetrics.storageSizeGB || 0}` : `/ ${limits.storageGB}`} GB
               </Typography>
               <LinearProgress
@@ -912,20 +1069,39 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
                 color={getProgressColor(storagePercent)}
                 sx={{ mt: 1, height: 6, borderRadius: 3 }}
               />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.storagePerGBMonth}/GB/mo
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : costs.storage?.overage > 0 ? (
-                  <Typography variant="caption" color="error.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "error.main",
+                      fontWeight: "medium"
+                    }}>
                     +{costs.storage.overage.toFixed(3)}GB → {formatCost(costs.storage.cost)}
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="success.main">
+                  <Typography variant="caption" sx={{
+                    color: "success.main"
+                  }}>
                     Free tier
                   </Typography>
                 )}
@@ -934,29 +1110,58 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Written Data */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <SwapOutlined style={{ color: theme.palette.warning.main }} />
-                <Typography variant="body2" color="text.secondary">Written Data</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Written Data</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.writtenDataGB || '0'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${rawMetrics.writtenDataGB || 0} GB` : 'GB this period'}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.writtenDataPerGB}/GB
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color={costs.writtenData?.cost > 0 ? 'warning.main' : 'text.secondary'} fontWeight={costs.writtenData?.cost > 0 ? 'medium' : 'normal'}>
+                  <Typography variant="caption" sx={{ color: costs.writtenData?.cost > 0 ? 'warning.main' : 'text.secondary',
+                    fontWeight: costs.writtenData?.cost > 0 ? 'medium' : 'normal'
+                  }}>
                     {formatCost(costs.writtenData?.cost || 0)}
                   </Typography>
                 )}
@@ -965,29 +1170,58 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Data Transfer */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ThunderboltOutlined style={{ color: theme.palette.info.main }} />
-                <Typography variant="body2" color="text.secondary">Data Transfer</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Data Transfer</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.dataTransferGB || '0'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${rawMetrics.dataTransferGB || 0} GB` : 'GB this period'}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.dataTransferPerGB}/GB
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color={costs.dataTransfer?.cost > 0 ? 'warning.main' : 'text.secondary'} fontWeight={costs.dataTransfer?.cost > 0 ? 'medium' : 'normal'}>
+                  <Typography variant="caption" sx={{ color: costs.dataTransfer?.cost > 0 ? 'warning.main' : 'text.secondary',
+                    fontWeight: costs.dataTransfer?.cost > 0 ? 'medium' : 'normal'
+                  }}>
                     {formatCost(costs.dataTransfer?.cost || 0)}
                   </Typography>
                 )}
@@ -997,7 +1231,14 @@ const NeonUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
         </Grid>
 
         {data.billingPeriod && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, textAlign: 'right' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mt: 2,
+              textAlign: 'right'
+            }}>
             Billing period: {new Date(data.billingPeriod.start).toLocaleDateString()} - {new Date(data.billingPeriod.end).toLocaleDateString()}
           </Typography>
         )}
@@ -1018,7 +1259,12 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1032,11 +1278,19 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <MailOutlined style={{ fontSize: 24, color: '#10B981' }} />
             <Typography variant="h6">Resend Email Service</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.message || 'Resend API key not configured. Add RESEND_API_KEY to environment variables.'}
           </Typography>
         </CardContent>
@@ -1086,8 +1340,16 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <MailOutlined style={{ fontSize: 24, color: '#10B981' }} />
             <Typography variant="h6">Resend Email Service</Typography>
             <Tooltip
@@ -1118,7 +1380,9 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {organizationName && (
               <Chip
                 label={organizationName}
@@ -1139,16 +1403,31 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
 
         <Grid container spacing={3}>
           {/* Emails Sent */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <SendOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Emails Sent</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Emails Sent</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.totalEmails.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1
                   ? `of ${(metrics.totalEmails || 0).toLocaleString()}`
                   : `All time (${metrics.currentMonthEmails || 0} this month)`}
@@ -1159,20 +1438,39 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
                 color={getProgressColor(emailPercent)}
                 sx={{ mt: 1, height: 6, borderRadius: 3 }}
               />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.perEmail}/email
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : costs.emails?.overage > 0 ? (
-                  <Typography variant="caption" color="error.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "error.main",
+                      fontWeight: "medium"
+                    }}>
                     +{costs.emails.overage.toLocaleString()} → {formatCost(costs.emails.cost)}
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="success.main">
+                  <Typography variant="caption" sx={{
+                    color: "success.main"
+                  }}>
                     Free tier
                   </Typography>
                 )}
@@ -1181,29 +1479,58 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* API Calls */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.primary.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ApiOutlined style={{ color: theme.palette.primary.main }} />
-                <Typography variant="body2" color="text.secondary">API Calls</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>API Calls</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.totalCalls.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${(metrics.totalCalls || 0).toLocaleString()}` : `All time (${metrics.currentMonthCalls || 0} this month)`}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Send requests
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>
                     {byAction.length} action types
                   </Typography>
                 )}
@@ -1212,24 +1539,46 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* Success Rate */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(parseFloat(metrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CheckCircleOutlined style={{ color: parseFloat(metrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main }} />
-                <Typography variant="body2" color="text.secondary">Success Rate</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Success Rate</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.successRate}%
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 based on send results
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="success.main">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "success.main"
+                }}>
                   {metrics.delivered || 0} successful
                 </Typography>
-                <Typography variant="caption" color={(metrics.bounced || 0) > 0 ? 'error.main' : 'text.secondary'}>
+                <Typography sx={{ color: (metrics.bounced || 0) > 0 ? 'error.main' : 'text.secondary' }} variant="caption">
                   {metrics.bounced || 0} failed
                 </Typography>
               </Stack>
@@ -1237,22 +1586,46 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
           </Grid>
 
           {/* By Action */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <MailOutlined style={{ color: theme.palette.info.main }} />
-                <Typography variant="body2" color="text.secondary">By Action</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>By Action</Typography>
               </Stack>
               <Stack spacing={0.5}>
                 {byAction.length === 0 ? (
-                  <Typography variant="caption" color="text.secondary">No actions tracked</Typography>
+                  <Typography variant="caption" sx={{
+                    color: "text.secondary"
+                  }}>No actions tracked</Typography>
                 ) : (
                   byAction.slice(0, 4).map((action, idx) => (
-                    <Stack key={idx} direction="row" justifyContent="space-between">
-                      <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>
+                    <Stack key={idx} direction="row" sx={{
+                      justifyContent: "space-between"
+                    }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          textTransform: 'capitalize'
+                        }}>
                         {action.action?.replace(/_/g, ' ') || 'Unknown'}
                       </Typography>
-                      <Typography variant="caption" fontWeight={500}>
+                      <Typography variant="caption" sx={{
+                        fontWeight: 500
+                      }}>
                         {action.emails || 0} emails
                       </Typography>
                     </Stack>
@@ -1264,7 +1637,14 @@ const ResendUsageCard = ({ data, loading, proportionalShare = 1, organizationNam
         </Grid>
 
         {data.billingPeriod && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, textAlign: 'right' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mt: 2,
+              textAlign: 'right'
+            }}>
             Billing period: {new Date(data.billingPeriod.start).toLocaleDateString()} - {new Date(data.billingPeriod.end).toLocaleDateString()}
           </Typography>
         )}
@@ -1285,7 +1665,12 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1299,11 +1684,19 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <EnvironmentOutlined style={{ fontSize: 24, color: '#4285F4' }} />
             <Typography variant="h6">Google Maps API</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.message || 'Google Maps API key not configured. Add GOOGLE_MAPS_API_KEY to environment variables.'}
           </Typography>
         </CardContent>
@@ -1359,8 +1752,16 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <EnvironmentOutlined style={{ fontSize: 24, color: '#4285F4' }} />
             <Typography variant="h6">Google Maps API</Typography>
             <Chip label="Timeline Feature" size="small" variant="outlined" color="info" />
@@ -1396,7 +1797,9 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {organizationName && (
               <Chip
                 label={organizationName}
@@ -1417,31 +1820,60 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
 
         <Grid container spacing={3}>
           {/* Total API Calls */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#4285F4', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ApiOutlined style={{ color: '#4285F4' }} />
-                <Typography variant="body2" color="text.secondary">Total Calls</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Total Calls</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.totalCalls.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1
                   ? `of ${(metrics.totalCalls || 0).toLocaleString()}`
                   : `All time (${metrics.currentMonthCalls || 0} this month)`}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   API requests
                 </Typography>
                 {proportionalShare < 1 ? (
-                  <Typography variant="caption" color="info.main" fontWeight="medium">
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "info.main",
+                      fontWeight: "medium"
+                    }}>
                     {(proportionalShare * 100).toFixed(1)}% share
                   </Typography>
                 ) : (
-                  <Typography variant="caption" fontWeight={500}>
+                  <Typography variant="caption" sx={{
+                    fontWeight: 500
+                  }}>
                     {formatCost(displayMetrics.totalCost)}
                   </Typography>
                 )}
@@ -1450,24 +1882,48 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Map Load */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#4285F4', 0.08) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <EnvironmentOutlined style={{ color: '#4285F4' }} />
-                <Typography variant="body2" color="text.secondary">Map Loads</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Map Loads</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.mapLoad.calls.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${(metrics.mapLoad?.calls || 0).toLocaleString()}` : 'Dynamic Maps'}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.mapLoad}/load
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color={displayMetrics.mapLoad.cost > 0 ? 'warning.main' : 'text.secondary'}>
+                <Typography variant="caption" sx={{ color: displayMetrics.mapLoad.cost > 0 ? 'warning.main' : 'text.secondary',
+                  fontWeight: 500
+                }}>
                   {formatCost(displayMetrics.mapLoad.cost)}
                 </Typography>
               </Stack>
@@ -1475,24 +1931,48 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Autocomplete */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <EnvironmentOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Autocomplete</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Autocomplete</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.autocomplete.calls.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${(metrics.autocomplete?.calls || 0).toLocaleString()}` : 'requests'}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.autocomplete}/req
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color={displayMetrics.autocomplete.cost > 0 ? 'warning.main' : 'text.secondary'}>
+                <Typography variant="caption" sx={{ color: displayMetrics.autocomplete.cost > 0 ? 'warning.main' : 'text.secondary',
+                  fontWeight: 500
+                }}>
                   {formatCost(displayMetrics.autocomplete.cost)}
                 </Typography>
               </Stack>
@@ -1500,24 +1980,48 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Place Details */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <EnvironmentOutlined style={{ color: theme.palette.warning.main }} />
-                <Typography variant="body2" color="text.secondary">Place Details</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Place Details</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.placeDetails.calls.toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 {proportionalShare < 1 ? `of ${(metrics.placeDetails?.calls || 0).toLocaleString()}` : 'requests'}
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   ${pricing.placeDetails}/req
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color={displayMetrics.placeDetails.cost > 0 ? 'warning.main' : 'text.secondary'}>
+                <Typography variant="caption" sx={{ color: displayMetrics.placeDetails.cost > 0 ? 'warning.main' : 'text.secondary',
+                  fontWeight: 500
+                }}>
                   {formatCost(displayMetrics.placeDetails.cost)}
                 </Typography>
               </Stack>
@@ -1525,24 +2029,46 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
           </Grid>
 
           {/* Success Rate */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(parseFloat(displayMetrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CheckCircleOutlined style={{ color: parseFloat(displayMetrics.successRate) >= 90 ? theme.palette.success.main : theme.palette.warning.main }} />
-                <Typography variant="body2" color="text.secondary">Success Rate</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Success Rate</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {displayMetrics.successRate}%
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 based on API responses
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="success.main">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "success.main"
+                }}>
                   {metrics.successCalls || 0} successful
                 </Typography>
-                <Typography variant="caption" color={(metrics.failedCalls || 0) > 0 ? 'error.main' : 'text.secondary'}>
+                <Typography sx={{ color: (metrics.failedCalls || 0) > 0 ? 'error.main' : 'text.secondary' }} variant="caption">
                   {metrics.failedCalls || 0} failed
                 </Typography>
               </Stack>
@@ -1551,7 +2077,14 @@ const MapsUsageCard = ({ data, loading, proportionalShare = 1, organizationName 
         </Grid>
 
         {data.billingPeriod && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2, textAlign: 'right' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mt: 2,
+              textAlign: 'right'
+            }}>
             Billing period: {new Date(data.billingPeriod.start).toLocaleDateString()} - {new Date(data.billingPeriod.end).toLocaleDateString()}
           </Typography>
         )}
@@ -1572,7 +2105,12 @@ const WorkosUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1586,11 +2124,19 @@ const WorkosUsageCard = ({ data, loading }) => {
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <ApiOutlined style={{ fontSize: 24, color: '#6366F1' }} />
             <Typography variant="h6">WorkOS Authentication</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.error || 'Failed to load WorkOS usage data.'}
           </Typography>
         </CardContent>
@@ -1613,8 +2159,16 @@ const WorkosUsageCard = ({ data, loading }) => {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <ApiOutlined style={{ fontSize: 24, color: '#6366F1' }} />
             <Typography variant="h6">WorkOS Authentication</Typography>
             <Chip label="User Management" size="small" variant="outlined" color="secondary" />
@@ -1654,7 +2208,9 @@ const WorkosUsageCard = ({ data, loading }) => {
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {mau.withinFreeLimit ? (
               <Chip label="Within Free Tier" size="small" color="success" />
             ) : (
@@ -1665,24 +2221,51 @@ const WorkosUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Total Users */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CrownOutlined style={{ color: '#6366F1' }} />
-                <Typography variant="body2" color="text.secondary">Total Users</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Total Users</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(metrics.totalUsers || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Registered accounts
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   All time
                 </Typography>
-                <Typography variant="caption" color="success.main" fontWeight="medium">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "success.main",
+                    fontWeight: "medium"
+                  }}>
                   +{metrics.newUsersThisMonth || 0} this month
                 </Typography>
               </Stack>
@@ -1690,16 +2273,31 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* MAU (Monthly Active Users) */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.08) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ThunderboltOutlined style={{ color: '#6366F1' }} />
-                <Typography variant="body2" color="text.secondary">MAU (Est.)</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>MAU (Est.)</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(mau.estimated || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Monthly Active Users
               </Typography>
               <Box sx={{ mt: 1 }}>
@@ -1716,11 +2314,20 @@ const WorkosUsageCard = ({ data, loading }) => {
                   }}
                 />
               </Box>
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {mauPercentage.toFixed(4)}% of free tier
                 </Typography>
-                <Typography variant="caption" fontWeight={500}>
+                <Typography variant="caption" sx={{
+                  fontWeight: 500
+                }}>
                   {(mau.freeLimit || 0).toLocaleString()} limit
                 </Typography>
               </Stack>
@@ -1728,24 +2335,48 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Organizations */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <BankOutlined style={{ color: '#6366F1' }} />
-                <Typography variant="body2" color="text.secondary">Organizations</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Organizations</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(metrics.totalOrganizations || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Active organizations
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Avg users/org
                 </Typography>
-                <Typography variant="caption" fontWeight={500}>
+                <Typography variant="caption" sx={{
+                  fontWeight: 500
+                }}>
                   {metrics.avgUsersPerOrg || 0}
                 </Typography>
               </Stack>
@@ -1753,24 +2384,51 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Active Users */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#6366F1', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CheckCircleOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Active (30d)</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Active (30d)</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(metrics.activeUsers || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Logged in last 30 days
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Activity rate
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color="success.main">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 500,
+                    color: "success.main"
+                  }}>
                   {metrics.totalUsers > 0 ? ((metrics.activeUsers / metrics.totalUsers) * 100).toFixed(1) : 0}%
                 </Typography>
               </Stack>
@@ -1778,24 +2436,48 @@ const WorkosUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Cost Breakdown */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(costs.total > 0 ? theme.palette.warning.main : theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <DollarOutlined style={{ color: costs.total > 0 ? theme.palette.warning.main : theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Est. Cost</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Est. Cost</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {formatCost(costs.total)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Monthly estimate
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {costs.mau > 0 ? `MAU: ${formatCost(costs.mau)}` : 'Within free tier'}
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color={costs.total > 0 ? 'warning.main' : 'success.main'}>
+                <Typography variant="caption" sx={{ color: costs.total > 0 ? 'warning.main' : 'success.main',
+                  fontWeight: 500
+                }}>
                   {costs.total > 0 ? 'Overage' : 'Free'}
                 </Typography>
               </Stack>
@@ -1806,13 +2488,29 @@ const WorkosUsageCard = ({ data, loading }) => {
         {/* Additional Info */}
         <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
           <Grid container spacing={2}>
-            <Grid item xs={12} md={6}>
-              <Typography variant="caption" color="text.secondary">
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 <strong>Cost Breakdown:</strong> MAU: {formatCost(costs.mau)} | Custom Domain: {costs.breakdown?.customDomainRate} | Audit Logs: {costs.breakdown?.auditLogsRate}
               </Typography>
             </Grid>
-            <Grid item xs={12} md={6}>
-              <Typography variant="caption" color="text.secondary" sx={{ textAlign: { md: 'right' }, display: 'block' }}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 6
+              }}>
+              <Typography
+                variant="caption"
+                sx={{
+                  color: "text.secondary",
+                  textAlign: { md: 'right' },
+                  display: 'block'
+                }}>
                 Data source: {data.dataSource || 'database'}
               </Typography>
             </Grid>
@@ -1835,7 +2533,12 @@ const StripeUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4, 5].map((i) => (
-              <Grid item xs={6} md={2.4} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 2.4
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -1849,11 +2552,19 @@ const StripeUsageCard = ({ data, loading }) => {
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <DollarOutlined style={{ fontSize: 24, color: '#635BFF' }} />
             <Typography variant="h6">Stripe Billing</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.error || 'Failed to load Stripe analytics.'}
           </Typography>
         </CardContent>
@@ -1874,8 +2585,16 @@ const StripeUsageCard = ({ data, loading }) => {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <DollarOutlined style={{ fontSize: 24, color: '#635BFF' }} />
             <Typography variant="h6">Stripe Billing</Typography>
             <Chip label="Subscriptions" size="small" variant="outlined" sx={{ borderColor: '#635BFF', color: '#635BFF' }} />
@@ -1885,8 +2604,12 @@ const StripeUsageCard = ({ data, loading }) => {
                   <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                     Subscription Metrics
                   </Typography>
-                  <Typography variant="caption" display="block">MRR = Monthly Recurring Revenue</Typography>
-                  <Typography variant="caption" display="block">ARR = Annual Recurring Revenue (MRR × 12)</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>MRR = Monthly Recurring Revenue</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>ARR = Annual Recurring Revenue (MRR × 12)</Typography>
                 </Box>
               }
               arrow
@@ -1897,7 +2620,9 @@ const StripeUsageCard = ({ data, loading }) => {
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {data.stripeBalance && (
               <Chip
                 label={`Balance: ${formatCurrency(data.stripeBalance.available)}`}
@@ -1915,24 +2640,48 @@ const StripeUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* MRR */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#635BFF', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <DollarOutlined style={{ color: '#635BFF' }} />
-                <Typography variant="body2" color="text.secondary">MRR</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>MRR</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {formatCurrency(revenue.mrr)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Monthly Recurring Revenue
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {revenue.monthlySubscriptions || 0} monthly
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {revenue.annualSubscriptions || 0} annual
                 </Typography>
               </Stack>
@@ -1940,24 +2689,51 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* ARR */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#635BFF', 0.08) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ArrowUpOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">ARR</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>ARR</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {formatCurrency(revenue.arr)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Annual Recurring Revenue
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Projected yearly
                 </Typography>
-                <Typography variant="caption" fontWeight={500} color="success.main">
+                <Typography
+                  variant="caption"
+                  sx={{
+                    fontWeight: 500,
+                    color: "success.main"
+                  }}>
                   MRR × 12
                 </Typography>
               </Stack>
@@ -1965,24 +2741,51 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Active Subscribers */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CheckCircleOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Active</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Active</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.active || 0}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Active subscriptions
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {metrics.trialing || 0} trialing
                 </Typography>
-                <Typography variant="caption" color="success.main" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "success.main",
+                    fontWeight: 500
+                  }}>
                   {metrics.conversionRate}% conversion
                 </Typography>
               </Stack>
@@ -1990,28 +2793,52 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Growth This Month */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(growth.netGrowth >= 0 ? theme.palette.success.main : theme.palette.error.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 {growth.netGrowth >= 0 ? (
                   <ArrowUpOutlined style={{ color: theme.palette.success.main }} />
                 ) : (
                   <ArrowDownOutlined style={{ color: theme.palette.error.main }} />
                 )}
-                <Typography variant="body2" color="text.secondary">Growth</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Growth</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5, color: growth.netGrowth >= 0 ? 'success.main' : 'error.main' }}>
                 {growth.netGrowth >= 0 ? '+' : ''}{growth.netGrowth || 0}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Net this month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="success.main">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "success.main"
+                }}>
                   +{growth.newThisMonth || 0} new
                 </Typography>
-                <Typography variant="caption" color="error.main">
+                <Typography variant="caption" sx={{
+                  color: "error.main"
+                }}>
                   -{growth.churnedThisMonth || 0} churned
                 </Typography>
               </Stack>
@@ -2019,24 +2846,48 @@ const StripeUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Churn/Status */}
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.warning.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <CloseCircleOutlined style={{ color: theme.palette.warning.main }} />
-                <Typography variant="body2" color="text.secondary">Status</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Status</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {metrics.total || 0}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Total subscriptions
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="warning.main">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "warning.main"
+                }}>
                   {metrics.pastDue || 0} past due
                 </Typography>
-                <Typography variant="caption" color="error.main">
+                <Typography variant="caption" sx={{
+                  color: "error.main"
+                }}>
                   {metrics.canceled || 0} canceled
                 </Typography>
               </Stack>
@@ -2048,7 +2899,9 @@ const StripeUsageCard = ({ data, loading }) => {
         {planDistribution.length > 0 && (
           <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2" sx={{ mb: 2 }}>Plan Distribution</Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {planDistribution.map((plan) => (
                 <Chip
                   key={plan.planId}
@@ -2064,7 +2917,9 @@ const StripeUsageCard = ({ data, loading }) => {
         {/* Recent Activity */}
         {data.recentSubscriptions?.length > 0 && (
           <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               Recent: {data.recentSubscriptions.slice(0, 3).map(s => s.organizationName).join(', ')}
               {data.recentSubscriptions.length > 3 && ` +${data.recentSubscriptions.length - 3} more`}
             </Typography>
@@ -2089,7 +2944,12 @@ const GeminiUsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -2103,11 +2963,19 @@ const GeminiUsageCard = ({ data, loading }) => {
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <RobotOutlined style={{ fontSize: 24, color: '#8B5CF6' }} />
             <Typography variant="h6">Gemini AI</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.error || 'Failed to load Gemini AI analytics.'}
           </Typography>
         </CardContent>
@@ -2132,8 +3000,16 @@ const GeminiUsageCard = ({ data, loading }) => {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <RobotOutlined style={{ fontSize: 24, color: '#8B5CF6' }} />
             <Typography variant="h6">Gemini AI</Typography>
             <Chip label={data.model || 'gemini-2.5-flash-lite'} size="small" variant="outlined" sx={{ borderColor: '#8B5CF6', color: '#8B5CF6' }} />
@@ -2143,8 +3019,12 @@ const GeminiUsageCard = ({ data, loading }) => {
                   <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                     Gemini Pricing
                   </Typography>
-                  <Typography variant="caption" display="block">Input: $0.075/1M tokens</Typography>
-                  <Typography variant="caption" display="block">Output: $0.30/1M tokens</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Input: $0.075/1M tokens</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Output: $0.30/1M tokens</Typography>
                 </Box>
               }
               arrow
@@ -2155,7 +3035,9 @@ const GeminiUsageCard = ({ data, loading }) => {
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {data.configured && (
               <Chip
                 icon={<CheckCircleOutlined style={{ fontSize: 14 }} />}
@@ -2176,21 +3058,43 @@ const GeminiUsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Total Requests */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#8B5CF6', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ThunderboltOutlined style={{ color: '#8B5CF6' }} />
-                <Typography variant="body2" color="text.secondary">Requests</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Requests</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(metrics.requestsThisMonth || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 This month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {(metrics.totalRequests || 0).toLocaleString()} total
                 </Typography>
                 {metrics.momGrowth !== 0 && (
@@ -2210,24 +3114,51 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Tokens Used */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#8B5CF6', 0.08) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <FireOutlined style={{ color: '#8B5CF6' }} />
-                <Typography variant="body2" color="text.secondary">Tokens</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Tokens</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {formatTokens(tokens.thisMonth?.total || 0)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 This month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   In: {formatTokens(tokens.thisMonth?.input || 0)}
                 </Typography>
-                <Typography variant="caption" color="#8B5CF6" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "#8B5CF6",
+                    fontWeight: 500
+                  }}>
                   Out: {formatTokens(tokens.thisMonth?.output || 0)}
                 </Typography>
               </Stack>
@@ -2235,27 +3166,50 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Average Response Time */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.info.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <ClockCircleOutlined style={{ color: theme.palette.info.main }} />
-                <Typography variant="body2" color="text.secondary">Avg Response</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Avg Response</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {performance.avgDurationMs ? `${(performance.avgDurationMs / 1000).toFixed(1)}s` : '—'}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Response time
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {metrics.successfulRequests || 0} successful
                 </Typography>
                 <Typography
                   variant="caption"
-                  color={metrics.failedRequests > 0 ? 'error.main' : 'success.main'}
-                  fontWeight={500}
+                  sx={{ color: metrics.failedRequests > 0 ? 'error.main' : 'success.main',
+                    fontWeight: 500
+                  }}
                 >
                   {metrics.failedRequests || 0} failed
                 </Typography>
@@ -2264,24 +3218,51 @@ const GeminiUsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Cost This Month */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <DollarOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Cost</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Cost</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 ${(costs.thisMonth || 0).toFixed(4)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 This month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   All time: ${(costs.allTime || 0).toFixed(4)}
                 </Typography>
-                <Typography variant="caption" color="success.main" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "success.main",
+                    fontWeight: 500
+                  }}>
                   {formatTokens(tokens.allTime?.total || 0)} tokens
                 </Typography>
               </Stack>
@@ -2293,7 +3274,9 @@ const GeminiUsageCard = ({ data, loading }) => {
         {byAction.length > 0 && (
           <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2" sx={{ mb: 2 }}>Usage by Action (Last 30 days)</Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {byAction.map((action) => (
                 <Chip
                   key={action.action}
@@ -2310,7 +3293,9 @@ const GeminiUsageCard = ({ data, loading }) => {
         {topUsers.length > 0 && (
           <Box sx={{ mt: 2, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2" sx={{ mb: 2 }}>Top Users (Last 30 days)</Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {topUsers.slice(0, 5).map((user) => (
                 <Chip
                   key={user.userId}
@@ -2340,7 +3325,12 @@ const R2UsageCard = ({ data, loading }) => {
           <Skeleton variant="text" width={200} sx={{ mb: 2 }} />
           <Grid container spacing={2}>
             {[1, 2, 3, 4].map((i) => (
-              <Grid item xs={6} md={3} key={i}>
+              <Grid
+                key={i}
+                size={{
+                  xs: 6,
+                  md: 3
+                }}>
                 <Skeleton variant="rectangular" height={120} />
               </Grid>
             ))}
@@ -2354,11 +3344,19 @@ const R2UsageCard = ({ data, loading }) => {
     return (
       <Card>
         <CardContent>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            sx={{
+              alignItems: "center",
+              mb: 2
+            }}>
             <CloudUploadOutlined style={{ fontSize: 24, color: '#F59E0B' }} />
             <Typography variant="h6">Cloudflare R2 Storage</Typography>
           </Stack>
-          <Typography color="text.secondary">
+          <Typography sx={{
+            color: "text.secondary"
+          }}>
             {data?.error || 'Failed to load R2 storage analytics.'}
           </Typography>
         </CardContent>
@@ -2382,8 +3380,16 @@ const R2UsageCard = ({ data, loading }) => {
   return (
     <Card>
       <CardContent>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <CloudUploadOutlined style={{ fontSize: 24, color: '#F59E0B' }} />
             <Typography variant="h6">Cloudflare R2 Storage</Typography>
             <Chip label="Object Storage" size="small" variant="outlined" sx={{ borderColor: '#F59E0B', color: '#F59E0B' }} />
@@ -2393,10 +3399,18 @@ const R2UsageCard = ({ data, loading }) => {
                   <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 600 }}>
                     R2 Pricing
                   </Typography>
-                  <Typography variant="caption" display="block">Storage: $0.015/GB/month</Typography>
-                  <Typography variant="caption" display="block">Class A ops (writes): $4.50/million</Typography>
-                  <Typography variant="caption" display="block">Class B ops (reads): $0.36/million</Typography>
-                  <Typography variant="caption" display="block">Egress: Free!</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Storage: $0.015/GB/month</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Class A ops (writes): $4.50/million</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Class B ops (reads): $0.36/million</Typography>
+                  <Typography variant="caption" sx={{
+                    display: "block"
+                  }}>Egress: Free!</Typography>
                 </Box>
               }
               arrow
@@ -2407,7 +3421,9 @@ const R2UsageCard = ({ data, loading }) => {
               </IconButton>
             </Tooltip>
           </Stack>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{
+            alignItems: "center"
+          }}>
             {bucket.name && (
               <Chip
                 label={bucket.name}
@@ -2420,26 +3436,53 @@ const R2UsageCard = ({ data, loading }) => {
 
         <Grid container spacing={3}>
           {/* Storage Size */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <DatabaseOutlined style={{ color: '#F59E0B' }} />
-                <Typography variant="body2" color="text.secondary">Storage</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Storage</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {bucket.totalSizeMB
                   ? (bucket.totalSizeMB >= 1024 ? `${bucket.totalSizeGB.toFixed(2)} GB` : `${bucket.totalSizeMB.toFixed(2)} MB`)
                   : formatBytes(usage.totalBytesUploaded)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Total data stored
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {bucket.objectCount || bucket.uploadCount || 0} objects
                 </Typography>
-                <Typography variant="caption" color="success.main" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "success.main",
+                    fontWeight: 500
+                  }}>
                   Free egress
                 </Typography>
               </Stack>
@@ -2447,24 +3490,51 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Operations This Month */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.08) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <SwapOutlined style={{ color: '#F59E0B' }} />
-                <Typography variant="body2" color="text.secondary">Operations</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Operations</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 {(usage.operationsThisMonth || 0).toLocaleString()}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 This month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   {(usage.totalOperations || 0).toLocaleString()} total
                 </Typography>
-                <Typography variant="caption" color="#F59E0B" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "#F59E0B",
+                    fontWeight: 500
+                  }}>
                   Uploads/reads
                 </Typography>
               </Stack>
@@ -2472,24 +3542,51 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Storage Cost */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha(theme.palette.success.main, 0.05) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <DollarOutlined style={{ color: theme.palette.success.main }} />
-                <Typography variant="body2" color="text.secondary">Storage Cost</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Storage Cost</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 ${(costs.storage || 0).toFixed(4)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 Monthly estimate
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   $0.015/GB
                 </Typography>
-                <Typography variant="caption" color="success.main" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "success.main",
+                    fontWeight: 500
+                  }}>
                   {bucket.totalSizeMB
                     ? (bucket.totalSizeMB >= 1024 ? `${bucket.totalSizeGB.toFixed(2)} GB` : `${bucket.totalSizeMB.toFixed(2)} MB`)
                     : `${usage.totalGBUploaded?.toFixed(3) || 0} GB`}
@@ -2499,24 +3596,51 @@ const R2UsageCard = ({ data, loading }) => {
           </Grid>
 
           {/* Total Cost */}
-          <Grid item xs={12} sm={6} md={3}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 3
+            }}>
             <Paper sx={{ p: 2, bgcolor: alpha('#F59E0B', 0.1) }}>
-              <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{
+                  alignItems: "center",
+                  mb: 1
+                }}>
                 <BankOutlined style={{ color: '#F59E0B' }} />
-                <Typography variant="body2" color="text.secondary">Total Cost</Typography>
+                <Typography variant="body2" sx={{
+                  color: "text.secondary"
+                }}>Total Cost</Typography>
               </Stack>
               <Typography variant="h4" sx={{ mb: 0.5 }}>
                 ${(costs.total || 0).toFixed(4)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{
+                color: "text.secondary"
+              }}>
                 This month
               </Typography>
               <Box sx={{ mt: 1, height: 6 }} />
-              <Stack direction="row" justifyContent="space-between" sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+              <Stack
+                direction="row"
+                sx={{
+                  justifyContent: "space-between",
+                  mt: 1
+                }}>
+                <Typography variant="caption" sx={{
+                  color: "text.secondary"
+                }}>
                   Storage + ops
                 </Typography>
-                <Typography variant="caption" color="#F59E0B" fontWeight={500}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "#F59E0B",
+                    fontWeight: 500
+                  }}>
                   ${(costs.operations || 0).toFixed(4)} ops
                 </Typography>
               </Stack>
@@ -2528,7 +3652,9 @@ const R2UsageCard = ({ data, loading }) => {
         {byAction.length > 0 && (
           <Box sx={{ mt: 3, pt: 2, borderTop: 1, borderColor: 'divider' }}>
             <Typography variant="subtitle2" sx={{ mb: 2 }}>Operations by Type (Last 30 days)</Typography>
-            <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap>
+            <Stack direction="row" spacing={2} useFlexGap sx={{
+              flexWrap: "wrap"
+            }}>
               {byAction.map((action) => (
                 <Chip
                   key={action.action}
@@ -2614,7 +3740,9 @@ const InternalUsagePage = () => {
               <Typography variant="h4" gutterBottom>
                 Owner Access Required
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{
+                color: "text.secondary"
+              }}>
                 This page is only accessible to platform owners.
               </Typography>
             </Box>
@@ -2628,10 +3756,18 @@ const InternalUsagePage = () => {
     <Page title="Provider Usage">
       <Container maxWidth="xl" sx={{ py: 3 }}>
         {/* Header */}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 3 }}>
+        <Stack
+          direction="row"
+          sx={{
+            alignItems: "center",
+            justifyContent: "space-between",
+            mb: 3
+          }}>
           <Box>
             <Typography variant="h4">Provider Usage</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Track API usage and costs across all providers
             </Typography>
           </Box>
@@ -2642,8 +3778,15 @@ const InternalUsagePage = () => {
         <Card sx={{ mb: 3 }}>
           <CardContent>
             <LocalizationProvider dateAdapter={AdapterDayjs}>
-              <Grid container spacing={2} alignItems="center">
-                <Grid item xs={12} sm={6} md={3}>
+              <Grid container spacing={2} sx={{
+                alignItems: "center"
+              }}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <DatePicker
                     label="Start Date"
                     value={startDate}
@@ -2651,7 +3794,12 @@ const InternalUsagePage = () => {
                     slotProps={{ textField: { fullWidth: true, size: 'small' } }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <DatePicker
                     label="End Date"
                     value={endDate}
@@ -2659,7 +3807,12 @@ const InternalUsagePage = () => {
                     slotProps={{ textField: { fullWidth: true, size: 'small' } }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Provider</InputLabel>
                     <Select
@@ -2678,7 +3831,12 @@ const InternalUsagePage = () => {
                     </Select>
                   </FormControl>
                 </Grid>
-                <Grid item xs={12} sm={6} md={3}>
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 3
+                  }}>
                   <FormControl fullWidth size="small">
                     <InputLabel>Organization</InputLabel>
                     <Select
@@ -2711,7 +3869,12 @@ const InternalUsagePage = () => {
 
         {/* KPI Cards */}
         <Grid container spacing={3} sx={{ mb: 3 }}>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Total API Calls"
               value={data?.summary?.totalCalls?.toLocaleString() || '0'}
@@ -2721,7 +3884,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Total Est. Cost"
               value={(() => {
@@ -2768,7 +3936,12 @@ const InternalUsagePage = () => {
               loading={loading || neonLoading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Gemini Tokens"
               value={(data?.summary?.totalTokens || 0).toLocaleString()}
@@ -2778,7 +3951,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Top Provider"
               value={providerLabels[data?.summary?.topProvider] || '-'}
@@ -2788,7 +3966,12 @@ const InternalUsagePage = () => {
               loading={loading}
             />
           </Grid>
-          <Grid item xs={12} sm={6} md={2.4}>
+          <Grid
+            size={{
+              xs: 12,
+              sm: 6,
+              md: 2.4
+            }}>
             <MetricCard
               title="Top Organization"
               value={data?.summary?.topOrganization || '-'}
@@ -2920,7 +4103,11 @@ const InternalUsagePage = () => {
           <>
             {/* Charts Row */}
             <Grid container spacing={3} sx={{ mb: 3 }}>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <CostByOrgChart
                   data={data?.topOrganizations || []}
                   totalCost={(() => {
@@ -2941,7 +4128,11 @@ const InternalUsagePage = () => {
                   loading={loading || neonLoading}
                 />
               </Grid>
-              <Grid item xs={12} md={6}>
+              <Grid
+                size={{
+                  xs: 12,
+                  md: 6
+                }}>
                 <ProviderBreakdown data={data?.byProvider || []} loading={loading} />
               </Grid>
             </Grid>

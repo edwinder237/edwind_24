@@ -3,8 +3,7 @@ import { useDispatch } from 'react-redux';
 import { DndProvider, useDrag, useDrop } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { Box, Typography, Grid, Button, Card, CardContent, CardHeader, Avatar, IconButton, Collapse, TextField, Chip, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, FormControl, InputLabel, Select, MenuItem, Stack, List, ListItem, ListItemIcon, ListItemText, ListItemSecondaryAction, Popover, Paper } from '@mui/material';
-import { Add, VideocamOutlined, DescriptionOutlined, GroupOutlined, SlideshowOutlined, EditOutlined, DeleteOutlined, FolderOpenOutlined, PlaylistAddOutlined, CheckCircleOutline, ExpandMore, ExpandLess, Circle, NotesOutlined, AccessTimeOutlined, Save, Cancel, BookOutlined, EmojiEvents, Close } from '@mui/icons-material';
-import { Timeline, TimelineItem, TimelineSeparator, TimelineConnector, TimelineDot, TimelineContent } from '@mui/lab';
+import { Add, VideocamOutlined, DescriptionOutlined, GroupOutlined, SlideshowOutlined, EditOutlined, DeleteOutlined, FolderOpenOutlined, PlaylistAddOutlined, CheckCircleOutlineOutlined as CheckCircleOutline, ExpandMore, ExpandLess, Circle, NotesOutlined, AccessTimeOutlined, Save, Cancel, BookOutlined, EmojiEvents, Close } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
 import MainCard from 'components/MainCard';
 import ActivityCard from 'components/ActivityCard';
@@ -18,6 +17,7 @@ const ModuleLevelDialog = dynamic(() => import('components/ModuleLevelDialog'), 
 import { useModuleObjectives, addModuleObjective, updateModuleObjective, deleteModuleObjective } from 'store/api/courseObjectivesApi';
 import { useCourseModules, updateModulesOrder, updateActivitiesOrder, addModule, editModule, createActivity, deleteItem, deleteActivity, duplicateModule, updateModuleLevel, updateActivity, saveActivityNotes } from 'store/api/courseContentApi';
 import { openSnackbar } from 'store/reducers/snackbar';
+import { answerOf, refusalText } from 'utils/refusalText';
 
 // Helper function to format duration (moved outside components)
 const formatDuration = (minutes) => {
@@ -255,9 +255,11 @@ const EditActivityDialog = ({ open, onClose, onSave, activity }) => {
               onChange={(e) => handleInputChange('duration', e.target.value)}
               fullWidth
               variant="outlined"
-              inputProps={{
+              slotProps={{
+                htmlInput: {
                 min: 0,
                 max: 9999
+                }
               }}
             />
 
@@ -419,7 +421,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
           {step === 1 ? (
             // Step 1: Choose Activity Type
             <Box sx={{ p: 4 }}>
-              <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+              <Typography
+                variant="body1"
+                sx={{
+                  color: "text.secondary",
+                  mb: 4
+                }}>
                 Select the type of activity you want to create. Each type is optimized for different learning experiences.
               </Typography>
               
@@ -427,7 +434,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                 {activityTypes.map((type) => {
                   const Icon = type.icon;
                   return (
-                    <Grid item xs={12} sm={6} key={type.value}>
+                    <Grid
+                      key={type.value}
+                      size={{
+                        xs: 12,
+                        sm: 6
+                      }}>
                       <Card 
                         onClick={() => handleTypeSelect(type.value)}
                         sx={{
@@ -442,7 +454,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                           }
                         }}
                       >
-                        <Stack direction="row" alignItems="center" spacing={3}>
+                        <Stack direction="row" spacing={3} sx={{
+                          alignItems: "center"
+                        }}>
                           <Box sx={{ 
                             p: 2, 
                             borderRadius: 2, 
@@ -455,10 +469,14 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                             <Icon sx={{ fontSize: 32 }} />
                           </Box>
                           <Box sx={{ flex: 1 }}>
-                            <Typography variant="h6" fontWeight={600} gutterBottom>
+                            <Typography variant="h6" gutterBottom sx={{
+                              fontWeight: 600
+                            }}>
                               {type.label}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{
+                              color: "text.secondary"
+                            }}>
                               {type.value === 'video' && 'Video content, recorded lectures, or multimedia presentations'}
                               {type.value === 'lecture' && 'Text-based content, reading materials, or written instructions'}
                               {type.value === 'presentation' && 'Slides, interactive presentations, or visual content'}
@@ -478,7 +496,12 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
             <Box sx={{ display: 'flex', height: '70vh', p: 0 }}>
               <Grid container sx={{ height: '100%' }}>
                 {/* Left Column - Form Fields */}
-                <Grid item xs={12} md={6} sx={{ p: 4, overflow: 'auto' }}>
+                <Grid
+                  sx={{ p: 4, overflow: 'auto' }}
+                  size={{
+                    xs: 12,
+                    md: 6
+                  }}>
                   {/* Selected Type Display */}
                   <Box sx={{ 
                     mb: 3, 
@@ -496,10 +519,14 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         <>
                           <Icon sx={{ color: theme.palette.primary.main, fontSize: 24 }} />
                           <Box>
-                            <Typography variant="subtitle1" fontWeight={600} color={theme.palette.primary.main}>
+                            <Typography variant="subtitle1" sx={{ color: theme.palette.primary.main,
+                              fontWeight: 600
+                            }}>
                               Creating {selectedType?.label} Activity
                             </Typography>
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" sx={{
+                              color: "text.secondary"
+                            }}>
                               Click "Back" to change activity type
                             </Typography>
                           </Box>
@@ -543,7 +570,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         },
                       }}
                       helperText={`${formData.description.length}/500 characters`}
-                      inputProps={{ maxLength: 500 }}
+                      slotProps={{
+                        htmlInput: { maxLength: 500 }
+                      }}
                     />
 
                     <TextField
@@ -577,7 +606,13 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                     />
 
                     <Box>
-                      <Typography variant="subtitle2" gutterBottom fontWeight={600} color="text.primary">
+                      <Typography
+                        variant="subtitle2"
+                        gutterBottom
+                        sx={{
+                          fontWeight: 600,
+                          color: "text.primary"
+                        }}>
                         Duration (minutes)
                       </Typography>
                       <TextField
@@ -586,31 +621,44 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                         onChange={(e) => handleInputChange('duration', e.target.value)}
                         fullWidth
                         variant="outlined"
-                        inputProps={{
-                          min: 1,
-                          max: 999
-                        }}
                         sx={{
                           '& .MuiOutlinedInput-root': {
                             borderRadius: 2,
                           },
                         }}
                         helperText="Estimated time to complete this activity"
+                        slotProps={{
+                          htmlInput: {
+                            min: 1,
+                            max: 999
+                          }
+                        }}
                       />
                     </Box>
                   </Stack>
                 </Grid>
 
                 {/* Right Column - Full Height Preview */}
-                <Grid item xs={12} md={6} sx={{ 
+                <Grid
+                  sx={{ 
                   p: 3, 
                   bgcolor: theme.palette.grey[50],
                   borderLeft: `1px solid ${theme.palette.divider}`,
                   display: 'flex',
                   flexDirection: 'column',
                   height: '100%'
+                  }}
+                  size={{
+                    xs: 12,
+                    md: 6
                 }}>
-                  <Typography variant="h6" gutterBottom color="text.primary" fontWeight={600}>
+                  <Typography
+                    variant="h6"
+                    gutterBottom
+                    sx={{
+                      color: "text.primary",
+                      fontWeight: 600
+                    }}>
                     Preview
                   </Typography>
                   
@@ -638,7 +686,9 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                       />
                     ) : formData.contentUrl ? (
                       <Box sx={{ textAlign: 'center', p: 3 }}>
-                        <Typography variant="body2" color="text.secondary" gutterBottom>
+                        <Typography variant="body2" gutterBottom sx={{
+                          color: "text.secondary"
+                        }}>
                           Content URL provided:
                         </Typography>
                         <Typography 
@@ -652,14 +702,22 @@ const AddActivityDialog = ({ open, onClose, onAddActivity, moduleId }) => {
                           {formData.contentUrl}
                         </Typography>
                         {formData.type === 'video' && (
-                          <Typography variant="caption" color="text.secondary" sx={{ mt: 2, display: 'block' }}>
+                          <Typography
+                            variant="caption"
+                            sx={{
+                              color: "text.secondary",
+                              mt: 2,
+                              display: 'block'
+                            }}>
                             (Preview available for YouTube videos)
                           </Typography>
                         )}
                       </Box>
                     ) : (
                       <Box sx={{ textAlign: 'center', p: 3 }}>
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{
+                          color: "text.secondary"
+                        }}>
                           {formData.type === 'video' ? 
                             'Enter a YouTube URL to see video preview' :
                             'Content preview will appear here when URL is provided'
@@ -874,7 +932,13 @@ const DraggableActivityCard = ({ activity, index, moduleIndex, getActivityIcon, 
             <Typography variant="h6" sx={{ fontWeight: 600, mb: 0.5 }}>
               {activity.title || 'Untitled Activity'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1, lineHeight: 1.5 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mb: 1,
+                lineHeight: 1.5
+              }}>
               {activity.description}
             </Typography>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1156,12 +1220,13 @@ const CourseContent = ({ courseId }) => {
     }
   };
 
+  // Answers whether the title was saved
   const handleUpdateModuleTitle = async (id, newTitle) => {
     // Find the module to update
     const moduleToUpdate = modules.find(module => module.id === id);
     if (!moduleToUpdate) {
       console.error('Module not found for editing:', id);
-      return;
+      return false;
     }
 
 
@@ -1174,11 +1239,10 @@ const CourseContent = ({ courseId }) => {
 
     try {
       // Save to database using Redux action
-      if (courseId) {
-        await dispatch(editModule(updatedModule, id, modules));
-      }
+      return courseId ? await dispatch(editModule(updatedModule, id, modules)) : false;
     } catch (error) {
       console.error('Error updating module title:', error);
+      return false;
     }
   };
 
@@ -1393,36 +1457,36 @@ const CourseContent = ({ courseId }) => {
   const handleClearDurationOverride = async (moduleId) => {
     try {
       // Call dedicated API endpoint for clearing duration override
-      const response = await fetch('/api/courses/clear-duration-override', {
+      await answerOf(await fetch('/api/courses/clear-duration-override', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ moduleId })
-      });
+      }));
 
-      const result = await response.json();
+      // Find the module to update
+      const moduleToUpdate = modules.find(module => module.id === moduleId);
+      if (!moduleToUpdate) return;
 
-      if (result.success) {
-        // Find the module to update
-        const moduleToUpdate = modules.find(module => module.id === moduleId);
-        if (!moduleToUpdate) return;
+      // Create updated module data with duration cleared
+      const updatedModule = {
+        ...moduleToUpdate,
+        duration: null,
+        customDuration: null,
+        lastUpdated: new Date().toISOString()
+      };
 
-        // Create updated module data with duration cleared
-        const updatedModule = {
-          ...moduleToUpdate,
-          duration: null,
-          customDuration: null,
-          lastUpdated: new Date().toISOString()
-        };
-
-        // Update Redux state
-        await dispatch(editModule(updatedModule, moduleId, modules));
-      } else {
-        console.error('Failed to clear duration override:', result.error);
-      }
+      // Update Redux state
+      await dispatch(editModule(updatedModule, moduleId, modules));
     } catch (error) {
       console.error('Error clearing duration override:', error);
+      dispatch(openSnackbar({
+        open: true,
+        message: refusalText(error, 'The calculated duration could not be used'),
+        variant: 'alert',
+        alert: { color: 'error' }
+      }));
     }
   };
 
@@ -1477,11 +1541,18 @@ const CourseContent = ({ courseId }) => {
   const selectedModuleObjectives = useModuleObjectives(selectedModuleId);
   const getCurrentModuleObjectives = () => (selectedModuleId ? selectedModuleObjectives : []);
 
+  // While one is on its way, a second Enter does nothing. After a refusal the field stays, with what was typed
+  const [isSavingObjective, setIsSavingObjective] = useState(false);
+  const saveObjective = async (save, close) => {
+    if (isSavingObjective) return;
+    setIsSavingObjective(true);
+    if (await dispatch(save)) close();
+    setIsSavingObjective(false);
+  };
+
   const handleAddObjective = () => {
     if (newObjective.trim() && selectedModuleId) {
-      dispatch(addModuleObjective(selectedModuleId, newObjective.trim()));
-      setNewObjective('');
-      setShowAddObjectiveField(false);
+      saveObjective(addModuleObjective(selectedModuleId, newObjective.trim()), handleCancelAddObjective);
     }
   };
 
@@ -1528,11 +1599,11 @@ const CourseContent = ({ courseId }) => {
       const currentObjectives = getCurrentModuleObjectives();
       const objectiveToUpdate = currentObjectives[editingObjective];
       if (objectiveToUpdate?.id) {
-        dispatch(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()));
+        saveObjective(updateModuleObjective(selectedModuleId, objectiveToUpdate.id, editObjectiveText.trim()), handleCancelObjectiveEdit);
+        return;
       }
     }
-    setEditingObjective(null);
-    setEditObjectiveText('');
+    handleCancelObjectiveEdit();
   };
 
   const handleCancelObjectiveEdit = () => {
@@ -1637,7 +1708,9 @@ const CourseContent = ({ courseId }) => {
         alignItems: 'center',
         minHeight: '400px'
       }}>
-        <Typography variant="h6" color="text.secondary">
+        <Typography variant="h6" sx={{
+          color: "text.secondary"
+        }}>
           Loading course content...
         </Typography>
       </Box>
@@ -1733,10 +1806,15 @@ const CourseContent = ({ courseId }) => {
           /* Modules and Activities Grid */
           <Grid container spacing={{ xs: 1, sm: 2, md: 2, lg: 3, xl: 3 }} sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
           {/* Left Column - Modules (50% width) */}
-          <Grid item xs={12} md={5} sx={{ 
+          <Grid
+            sx={{ 
             display: 'flex', 
             flexDirection: 'column', 
             minWidth: 0
+            }}
+            size={{
+              xs: 12,
+              md: 5
           }}>
             <MainCard 
               title="Course Modules" 
@@ -1772,20 +1850,42 @@ const CourseContent = ({ courseId }) => {
             >
               {/* Color Legend */}
               <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', mb: 2, pl: 0.5, alignItems: 'center' }}>
-                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 'bold', fontSize: '0.65rem', mr: 1 }}>
+                <Typography
+                  variant="caption"
+                  sx={{
+                    color: "text.secondary",
+                    fontWeight: 'bold',
+                    fontSize: '0.65rem',
+                    mr: 1
+                  }}>
                   Level:
                 </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Beginner') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Beginner</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Beginner</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Intermediate') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Intermediate</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Intermediate</Typography>
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                     <Circle sx={{ fontSize: 10, color: getLevelColor('Advanced') }} />
-                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>Advanced</Typography>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        fontSize: '0.65rem'
+                      }}>Advanced</Typography>
                   </Box>
               </Box>
               
@@ -1828,10 +1928,15 @@ const CourseContent = ({ courseId }) => {
           </Grid>
 
           {/* Right Column - Activities (50% width) */}
-          <Grid item xs={12} md={7} sx={{ 
+          <Grid
+            sx={{ 
             display: 'flex', 
             flexDirection: 'column', 
             minWidth: 0
+            }}
+            size={{
+              xs: 12,
+              md: 7
           }}>
             <MainCard 
               title="Module Activities Editor" 
@@ -1993,9 +2098,22 @@ const CourseContent = ({ courseId }) => {
 
                       {/* Module Objectives - Minimalist */}
                       <Box sx={{ mb: 2, p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                        <Stack direction="row" alignItems="center" justifyContent="space-between" mb={1}>
-                          <Stack direction="row" alignItems="center" spacing={1}>
-                            <Typography variant="subtitle1" fontWeight={600} sx={{ fontSize: '0.9rem' }}>
+                        <Stack
+                          direction="row"
+                          sx={{
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            mb: 1
+                          }}>
+                          <Stack direction="row" spacing={1} sx={{
+                            alignItems: "center"
+                          }}>
+                            <Typography
+                              variant="subtitle1"
+                              sx={{
+                                fontWeight: 600,
+                                fontSize: '0.9rem'
+                              }}>
                               Module Objectives
                             </Typography>
                             <Chip 
@@ -2159,7 +2277,14 @@ const CourseContent = ({ courseId }) => {
                               <Typography variant="h5" gutterBottom sx={{ fontWeight: 600, color: 'text.primary', mb: 1 }}>
                                 No activities yet
                               </Typography>
-                              <Typography variant="body1" color="text.secondary" sx={{ mb: 2, maxWidth: 300, lineHeight: 1.5 }}>
+                              <Typography
+                                variant="body1"
+                                sx={{
+                                  color: "text.secondary",
+                                  mb: 2,
+                                  maxWidth: 300,
+                                  lineHeight: 1.5
+                                }}>
                                 This module is ready for content. Add activities to bring it to life!
                               </Typography>
                             </Box>
@@ -2262,13 +2387,22 @@ const CourseContent = ({ courseId }) => {
         }}
       >
         <Box sx={{ p: 2, maxWidth: 300 }}>
-          <Typography variant="subtitle1" fontWeight={600} gutterBottom>
+          <Typography variant="subtitle1" gutterBottom sx={{
+            fontWeight: 600
+          }}>
             Delete Learning Objective
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Are you sure you want to delete this learning objective? This action cannot be undone.
           </Typography>
-          <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Stack direction="row" spacing={1} sx={{
+            justifyContent: "flex-end"
+          }}>
             <Button
               size="small"
               onClick={handleDeleteObjectiveCancel}

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { Grid, Box } from '@mui/material';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFnsV2';
 
 // Components
 import {
@@ -144,7 +144,12 @@ const TabSettings = React.memo(({ project: passedProject }) => {
         <Box sx={{ flex: 1 }}>
           <Grid container spacing={3}>
             {/* Left Sidebar Navigation */}
-            <Grid item xs={12} md={4} lg={3}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4,
+                lg: 3
+              }}>
               <SettingsSidebar
                 activeCategory={activeCategory}
                 onCategoryChange={setActiveCategory}
@@ -152,7 +157,12 @@ const TabSettings = React.memo(({ project: passedProject }) => {
             </Grid>
 
             {/* Main Content Area */}
-            <Grid item xs={12} md={8} lg={9}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 8,
+                lg: 9
+              }}>
               <SettingsContent
                 activeCategory={activeCategory}
                 settings={settings}

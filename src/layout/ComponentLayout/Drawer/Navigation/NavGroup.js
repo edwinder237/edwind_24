@@ -26,7 +26,13 @@ const NavGroup = ({ item }) => {
     <List
       subheader={
         item.title && (
-          <Typography variant="subtitle1" color="text.primary" sx={{ pl: 3, mb: 1.5 }}>
+          <Typography
+            variant="subtitle1"
+            sx={{
+              color: "text.primary",
+              pl: 3,
+              mb: 1.5
+            }}>
             {item.title}
           </Typography>
         )

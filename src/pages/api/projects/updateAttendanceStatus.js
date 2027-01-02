@@ -2,7 +2,6 @@ import { createHandler } from '../../../lib/api/createHandler';
 import { id, oneOf } from '../../../lib/api/accepts.js';
 import { requireEvent } from '../../../lib/api/orgGuards.js';
 import { ATTENDANCE_STATUSES } from '../../../lib/projects/projectMembers.js';
-import prisma from "../../../lib/prisma";
 
 export default createHandler({
   scope: 'org',
@@ -21,7 +20,7 @@ export default createHandler({
     // The event must belong to a project of the caller's organization
     const event = await requireEvent(req, eventId, { select: { id: true } });
 
-    const updatedAttendee = await prisma.event_attendees.updateMany({
+    const updatedAttendee = await req.db.event_attendees.updateMany({
       where: {
         eventsId: event.id,
         enrolleeId: participantId

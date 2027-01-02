@@ -37,13 +37,17 @@ const ReportFilters = ({
   } = filterOptions;
 
   return (
-    <Grid item xs={12}>
+    <Grid size={12}>
       <Collapse in={filtersExpanded}>
         <MainCard>
           <Box sx={{ mb: 3 }}>
-            <Stack direction="row" alignItems="center" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{
+              alignItems: "center"
+            }}>
               <TuneOutlined color="primary" />
-              <Typography variant="h5" fontWeight="bold">
+              <Typography variant="h5" sx={{
+                fontWeight: "bold"
+              }}>
                 Report Filters
               </Typography>
               {getActiveFilterCount() > 0 && (
@@ -55,14 +59,23 @@ const ReportFilters = ({
                 />
               )}
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                mt: 1
+              }}>
               Customize your report by selecting specific criteria below
             </Typography>
           </Box>
           
           <Grid container spacing={3}>
             {/* Course Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={courses}
@@ -72,10 +85,10 @@ const ReportFilters = ({
                   handleFilterChange('courses', newValue.map(course => course.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -101,7 +114,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Participants Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={participants}
@@ -111,10 +128,10 @@ const ReportFilters = ({
                   handleFilterChange('participants', newValue.map(participant => participant.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={`${option.firstName} ${option.lastName}`}
                       size="small"
@@ -129,7 +146,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {`${option.firstName} ${option.lastName}`}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.department}
                         </Typography>
                       </Box>
@@ -147,7 +166,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Instructors Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={instructors}
@@ -157,10 +180,10 @@ const ReportFilters = ({
                   handleFilterChange('instructors', newValue.map(instructor => instructor.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -175,7 +198,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.specialization}
                         </Typography>
                       </Box>
@@ -193,7 +218,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Status Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={statusOptions}
@@ -203,10 +232,10 @@ const ReportFilters = ({
                   handleFilterChange('status', newValue);
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option}
                       label={option}
                       size="small"
@@ -232,7 +261,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Topics Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={topics}
@@ -242,10 +275,10 @@ const ReportFilters = ({
                   handleFilterChange('topics', newValue.map(topic => typeof topic === 'string' ? topic : topic.title));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={typeof option === 'string' ? option : option.title}
                       label={typeof option === 'string' ? option : option.title}
                       size="small"
@@ -271,7 +304,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Assessments Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={assessments}
@@ -281,10 +318,10 @@ const ReportFilters = ({
                   handleFilterChange('assessments', newValue.map(assessment => assessment.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -299,7 +336,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.course} • {option.type} • Max: {option.maxScore}
                         </Typography>
                       </Box>
@@ -317,7 +356,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Companies Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={companies}
@@ -327,10 +370,10 @@ const ReportFilters = ({
                   handleFilterChange('companies', newValue);
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option}
                       label={option}
                       size="small"
@@ -356,7 +399,11 @@ const ReportFilters = ({
             </Grid>
 
             {/* Projects Filter */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Autocomplete
                 multiple
                 options={projects}
@@ -366,10 +413,10 @@ const ReportFilters = ({
                   handleFilterChange('projects', newValue.map(project => project.id));
                 }}
                 filterSelectedOptions
-                renderTags={(value, getTagProps) =>
+                renderValue={(value, getItemProps) =>
                   value.map((option, index) => (
                     <Chip
-                      {...getTagProps({ index })}
+                      {...getItemProps({ index })}
                       key={option.id}
                       label={option.name}
                       size="small"
@@ -384,7 +431,9 @@ const ReportFilters = ({
                         <Typography variant="body2">
                           {option.name}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{
+                          color: "text.secondary"
+                        }}>
                           {option.summary}
                         </Typography>
                       </Box>
@@ -402,15 +451,21 @@ const ReportFilters = ({
             </Grid>
 
             {/* Date Range */}
-            <Grid item xs={12} md={4}>
+            <Grid
+              size={{
+                xs: 12,
+                md: 4
+              }}>
               <Stack spacing={2}>
                 <TextField
                   label="Start Date"
                   type="date"
                   value={filters.startDate}
                   onChange={(e) => handleFilterChange('startDate', e.target.value)}
-                  InputLabelProps={{ shrink: true }}
                   fullWidth
+                  slotProps={{
+                    inputLabel: { shrink: true }
+                  }}
                 />
                 <TextField
                   label="End Date"
@@ -418,8 +473,10 @@ const ReportFilters = ({
                   value={filters.endDate}
                   onChange={(e) => handleFilterChange('endDate', e.target.value)}
                   helperText="Includes the whole end date. Days are in UTC."
-                  InputLabelProps={{ shrink: true }}
                   fullWidth
+                  slotProps={{
+                    inputLabel: { shrink: true }
+                  }}
                 />
               </Stack>
             </Grid>

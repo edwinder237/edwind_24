@@ -856,12 +856,19 @@ const EmailTemplateEditor = ({
     <Box sx={{ height: '70vh', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Stack
+                direction="row"
+                sx={{
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                }}>
           <Typography variant="h6" sx={{ fontWeight: 'bold' }}>
             Email Template Editor
           </Typography>
           
-          <Stack direction="row" spacing={1} alignItems="center">
+              <Stack direction="row" spacing={1} sx={{
+                  alignItems: "center"
+              }}>
             <FormControl size="small" sx={{ minWidth: 140 }}>
               <InputLabel>Template Type</InputLabel>
               <Select
@@ -891,7 +898,9 @@ const EmailTemplateEditor = ({
 
       {/* Template Variables Help */}
       <Box sx={{ p: 2, backgroundColor: 'grey.50', borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+                color: "text.secondary"
+            }}>
           <strong>Available Variables:</strong> {`{{PROJECT_TITLE}}, {{PARTICIPANT_NAME}}, {{GROUP_NAME}}, {{EVENT_TITLE}}, {{EVENT_DATE}}, {{EVENT_TIME}}, {{EVENT_LOCATION}}, {{COURSE_TITLE}}, {{ZOOM_LINK}}, {{EVENT_DESCRIPTION}}`}
         </Typography>
       </Box>
@@ -954,11 +963,13 @@ const EmailTemplateEditor = ({
                   }
                 }}
                 variant="outlined"
-                InputProps={{
+                    slotProps={{
+                        input: {
                   style: {
                     height: '100%',
                     overflow: 'hidden'
                   }
+                        }
                 }}
               />
             </Box>
@@ -967,7 +978,9 @@ const EmailTemplateEditor = ({
           {/* Preview */}
           <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
             <Box sx={{ p: 1, borderBottom: 1, borderColor: 'divider', backgroundColor: 'grey.50' }}>
-              <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" spacing={1} sx={{
+                      alignItems: "center"
+                  }}>
                 <Preview fontSize="small" />
                 <Typography variant="subtitle2">Live Preview</Typography>
                 <Tooltip title="Refresh Preview">
@@ -997,7 +1010,9 @@ const EmailTemplateEditor = ({
               >
                 {isLoading ? (
                   <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '200px' }}>
-                    <Typography variant="body2" color="text.secondary">Loading template...</Typography>
+                        <Typography variant="body2" sx={{
+                            color: "text.secondary"
+                        }}>Loading template...</Typography>
                   </Box>
                 ) : (
                   <div 

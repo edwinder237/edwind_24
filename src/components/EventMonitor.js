@@ -155,9 +155,13 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
         }}
         onClick={() => setIsOpen(!isOpen)}
       >
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{
+          alignItems: "center"
+        }}>
           <Badge badgeContent={filteredEvents.length} color="error" max={99}>
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{
+              fontWeight: 600
+            }}>
               Domain Events Monitor
             </Typography>
           </Badge>
@@ -207,14 +211,16 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
                 placeholder="Filter events..."
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                InputProps={{
+                fullWidth
+                slotProps={{
+                  input: {
                   startAdornment: (
                     <InputAdornment position="start">
                       <SearchIcon fontSize="small" />
                     </InputAdornment>
                   ),
+                  }
                 }}
-                fullWidth
               />
               
               <FormControlLabel
@@ -235,10 +241,14 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
           {/* Performance Metrics */}
           {Object.keys(metrics).length > 0 && (
             <Box sx={{ p: 1, backgroundColor: 'grey.50' }}>
-              <Typography variant="caption" color="text.secondary" gutterBottom>
+              <Typography variant="caption" gutterBottom sx={{
+                color: "text.secondary"
+              }}>
                 Performance Metrics
               </Typography>
-              <Stack direction="row" spacing={1} flexWrap="wrap">
+              <Stack direction="row" spacing={1} sx={{
+                flexWrap: "wrap"
+              }}>
                 {Object.entries(metrics).slice(0, 3).map(([eventType, data]) => (
                   <Chip
                     key={eventType}
@@ -267,7 +277,9 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
               <ListItem>
                 <ListItemText
                   primary={
-                    <Typography variant="body2" color="text.secondary" align="center">
+                    <Typography variant="body2" align="center" sx={{
+                      color: "text.secondary"
+                    }}>
                       {isPaused ? 'Monitoring paused' : 'No events yet...'}
                     </Typography>
                   }
@@ -286,7 +298,9 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
                   >
                     <ListItemText
                       primary={
-                        <Stack direction="row" spacing={1} alignItems="center">
+                        <Stack direction="row" spacing={1} sx={{
+                          alignItems: "center"
+                        }}>
                           <Chip
                             label={event.type.split('.').slice(-1)[0]}
                             size="small"
@@ -294,13 +308,17 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
                             variant="filled"
                             sx={{ fontSize: '0.7rem' }}
                           />
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{
+                            color: "text.secondary"
+                          }}>
                             {new Date(event.metadata.timestamp).toLocaleTimeString()}
                           </Typography>
                         </Stack>
                       }
                       secondary={
-                        <Typography variant="caption" color="text.secondary" noWrap>
+                        <Typography variant="caption" noWrap sx={{
+                          color: "text.secondary"
+                        }}>
                           {event.metadata.source || 'unknown'} • {event.metadata.correlationId?.slice(0, 8)}
                         </Typography>
                       }
@@ -329,7 +347,9 @@ const EventMonitor = ({ position = 'bottom-right', defaultOpen = false, maxEvent
           {/* Status Bar */}
           {isPaused && (
             <Box sx={{ p: 0.5, backgroundColor: 'warning.light', textAlign: 'center' }}>
-              <Typography variant="caption" color="warning.contrastText">
+              <Typography variant="caption" sx={{
+                color: "warning.contrastText"
+              }}>
                 PAUSED - Click play to resume monitoring
               </Typography>
             </Box>

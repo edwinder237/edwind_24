@@ -46,7 +46,7 @@ const ComponentLayout = ({ children, handleDrawerOpen, componentDrawerOpen }) =>
   return (
     <Box sx={{ display: 'flex', pt: componentDrawerOpen ? { xs: 0, md: 3, xl: 5.5 } : 0 }}>
       <Drawer handleDrawerOpen={handleDrawerOpen} open={componentDrawerOpen} />
-      <Main theme={theme} open={componentDrawerOpen}>
+      <Main open={componentDrawerOpen}>
         {children}
       </Main>
     </Box>

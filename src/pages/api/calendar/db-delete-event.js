@@ -1,51 +1,29 @@
-import prisma from '../../../lib/prisma';
 import { createHandler } from '../../../lib/api/createHandler';
-import { NotFoundError, ValidationError } from '../../../lib/errors/index.js';
+import { id as idOfKind } from '../../../lib/api/accepts.js';
+import { requireEvent } from '../../../lib/api/orgGuards.js';
+import { whoHasCalendar } from '../../../lib/api/signedInPerson.js';
 import { syncEventToCalendars } from '../../../lib/calendar/calendarSyncService';
 import { logFailure } from '../../../lib/errors/errorLog.js';
 
 export default createHandler({
+  accepts: { POST: { body: { eventId: idOfKind('The event\'s number') } } },
   POST: async (req, res) => {
-    const { eventId } = req.body;
+    const { eventId: id } = req.body;
 
-    if (!eventId) {
-      throw new ValidationError('Event ID is required');
-    }
-
-    const id = parseInt(eventId);
-    if (isNaN(id)) {
-      throw new ValidationError('Invalid event ID');
-    }
-
-    // Verify the event belongs to a project in the user's org
-    const event = await prisma.events.findUnique({
-      where: { id },
-      include: { project: { select: { sub_organizationId: true } } }
-    });
-
-    if (!event || !req.orgContext.subOrganizationIds.includes(event.project.sub_organizationId)) {
-      throw new NotFoundError('Event not found');
-    }
+    await requireEvent(req, id, { select: { id: true } });
 
     // Pre-capture calendar event mappings before deletion (cascade will remove them)
-    const mappings = await prisma.calendar_event_mappings.findMany({
+    const mappings = await req.db.calendar_event_mappings.findMany({
       where: { eventId: id },
     });
 
-    await prisma.events.delete({
+    await req.db.events.delete({
       where: { id }
     });
 
     // Only check for calendar sync if there are mappings to clean up
-    let calendarSyncTriggered = false;
-    let dbUser = null;
-    if (mappings.length > 0) {
-      dbUser = await prisma.user.findUnique({
-        where: { workos_user_id: req.orgContext.userId },
-        select: { id: true, calendar_integrations: { where: { isActive: true, OR: [{ lastSyncError: null }, { lastSyncError: { not: { contains: 'invalid_grant' } } }] }, select: { id: true }, take: 1 } },
-      });
-      calendarSyncTriggered = dbUser?.calendar_integrations?.length > 0;
-    }
+    const dbUser = mappings.length > 0 ? await whoHasCalendar(req) : null;
+    const calendarSyncTriggered = dbUser !== null;
 
     res.status(200).json({ message: 'Event deleted and removed from database', success: true, calendarSyncTriggered });
 

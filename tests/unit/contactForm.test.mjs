@@ -113,7 +113,8 @@ test('something missing, too long, or no text: a sentence for each, and no mail'
     const label = field[0].toUpperCase() + field.slice(1);
     for (const value of [5, true, ['Long enough to be sent'], { a: 1 }]) {
       const { status, body } = await send(contact, { ...FORM, [field]: value });
-      assert.deepEqual([status, body.code, body.details[0]], [400, 'VALIDATION_ERROR', `${label} must be text`], `${field} ${value}`);
+      assert.deepEqual([status, body.code, body.details], [400, 'VALIDATION_ERROR', { fields: { [field]: `The ${field === 'email' ? 'email address' : field} can't be read` } }], `${field} ${value}`);
+      assert.equal(readContactForm({ ...FORM, [field]: value }).errors[0], `${label} must be text`);
     }
     const long = field === 'email' ? `${'a'.repeat(most)}@one.test` : 'a'.repeat(most + 1);
     const { status, body } = await send(contact, { ...FORM, [field]: long });

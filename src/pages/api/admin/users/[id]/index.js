@@ -1,4 +1,5 @@
 import { createHandler } from '../../../../../lib/api/createHandler';
+import { STAYS, id, oneOf, optional, text } from '../../../../../lib/api/accepts.js';
 import { isPlatformAdmin, asksToDeactivate } from '../../../../../lib/auth/platformAdmins.js';
 import prisma from '../../../../../lib/prisma';
 import { onDatabaseClock } from '../../../../../lib/prisma/databaseClock.js';
@@ -10,6 +11,10 @@ import { switchMembershipOff, switchMembershipOn } from '../../../../../lib/user
 import { invitationService } from '../../../../../lib/users/newUsers.js';
 import { OFF_BY_PLATFORM, isOffByPlatform, revokeInvitationOf, switchedOff, switchedOn } from '../../../../../lib/users/signInRecord.js';
 import { logFailure } from '../../../../../lib/errors/errorLog.js';
+
+const query = { id: text('The person\'s number') };
+/** As the form sends a name: one that is empty is kept empty */
+const name = (what) => optional(text(what), { empty: '' });
 
 const PERSON = { id: true, email: true, sub_organizationId: true, workos_user_id: true, isActive: true, info: true, organization_memberships: MEMBERSHIPS };
 const UNREACHABLE = { error: 'The sign-in service could not be reached. Nothing was changed, please try again.' };
@@ -23,6 +28,7 @@ const NAME_LOCKED = { error: 'The name of this person can\'t be changed here: th
 class Refused extends Error {
   constructor(status, body) {
     super(body.error);
+    this.name = 'Refused';
     Object.assign(this, { status, body });
   }
 }
@@ -91,6 +97,20 @@ const answering = (method) => async (req, res) => {
 
 export default createHandler({
   scope: 'admin',
+  accepts: {
+    GET: { query },
+    PUT: {
+      query,
+      body: {
+        isActive: optional(oneOf('Whether the person is on', [true, false]), { empty: STAYS }), // the word "false" switches nobody off
+        sub_organizationId: optional(id('The sub-organization\'s number')), // none: not placed anywhere
+        firstName: name('The first name'),
+        lastName: name('The last name'),
+        name: name('The name')
+      }
+    },
+    DELETE: { query }
+  },
 
   GET: async (req, res) => {
     const { organizationId, subOrganizationIds } = req.orgContext;
@@ -113,12 +133,8 @@ export default createHandler({
       }
     });
 
-    if (!user) {
+    if (!user || !await isOneOf(prisma, user, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, user, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const isPlacedHere = subOrganizationIds.includes(user.sub_organizationId);
@@ -155,12 +171,8 @@ export default createHandler({
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
-    if (!existingUser) {
+    if (!existingUser || !await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     const { isActive, sub_organizationId, firstName, lastName, name } = req.body;
@@ -169,10 +181,6 @@ export default createHandler({
     // A platform admin's account is never deactivated from an organization's user screen
     if (asksToDeactivate(isActive) && isPlatformAdmin(existingUser.workos_user_id)) {
       return res.status(403).json({ error: 'This account cannot be deactivated here' });
-    }
-
-    if (isActive !== undefined && typeof isActive !== 'boolean') {
-      return res.status(400).json({ error: 'isActive must be true or false' });
     }
 
     if (isActive === true && isOffByPlatform(existingUser)) {
@@ -253,12 +261,8 @@ export default createHandler({
 
     const existingUser = await prisma.user.findUnique({ where: { id }, select: PERSON });
 
-    if (!existingUser) {
+    if (!existingUser || !await isOneOf(prisma, existingUser, req.orgContext)) {
       return res.status(404).json({ error: 'User not found' });
-    }
-
-    if (!await isOneOf(prisma, existingUser, req.orgContext)) {
-      return res.status(403).json({ error: 'User does not belong to your organization' });
     }
 
     // A platform admin's account is never deactivated from an organization's user screen

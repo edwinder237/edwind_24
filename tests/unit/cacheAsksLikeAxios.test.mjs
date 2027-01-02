@@ -131,7 +131,7 @@ test('the cache asks like the app\'s axios', async (t) => {
 
   await t.test('two minutes before giving up, as axios', () => {
     const source = readFileSync(new URL('../../src/store/api/projectApi.js', import.meta.url), 'utf8');
-    assert.match(source, /baseQuery: withFreshAnswers\(likeTheAppsAxios\(fetchBaseQuery\(\{[\s\S]*?timeout: 120000,/);
+    assert.match(source, /baseQuery: likeTheAppsAxios\(fetchBaseQuery\(\{[\s\S]*?timeout: 120000,/);
     const axios = readFileSync(new URL('../../src/utils/axios.js', import.meta.url), 'utf8');
     assert.match(axios, /timeout: 120000/);
   });

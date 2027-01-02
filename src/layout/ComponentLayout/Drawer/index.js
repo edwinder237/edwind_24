@@ -56,12 +56,14 @@ const Drawer = ({ handleDrawerOpen, open }) => {
               boxShadow: theme.customShadows.primary,
               border: `1px solid ${theme.palette.primary.main}`
             }}
-            InputProps={{
+            onChange={handleSearchValue}
+            slotProps={{
+              input: {
               startAdornment: <SearchOutlined />,
               placeholder: 'Search Components',
               type: 'search'
+              }
             }}
-            onChange={handleSearchValue}
           />
         </Box>
         <DrawerContent searchValue={searchValue} />

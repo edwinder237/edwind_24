@@ -77,7 +77,9 @@ function AcquisitionChannels() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Top Channels</Typography>} secondary="Today, 2:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   + $1,430
                 </Typography>
@@ -100,7 +102,9 @@ function AcquisitionChannels() {
             </ListItemAvatar>
             <ListItemText primary={<Typography variant="subtitle1">Top Pages</Typography>} secondary="Today 6:00 AM" />
             <ListItemSecondaryAction>
-              <Stack alignItems="flex-end">
+              <Stack sx={{
+                alignItems: "flex-end"
+              }}>
                 <Typography variant="subtitle1" noWrap>
                   - $1430
                 </Typography>

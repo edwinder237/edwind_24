@@ -5,31 +5,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
-import { model, callRoute, transaction } from '../helpers/stubDb.mjs';
-
-register('../helpers/routeLoader.mjs', import.meta.url);
+import { callRoute } from '../helpers/stubDb.mjs';
+import { createSchemaDb, useAsSharedClient } from '../helpers/schemaDb.mjs';
 
 const A = { subOrganizationIds: [1, 2], userId: 'user_a', organizationId: 'org-a', isAdmin: false, permissions: [] };
 
-function buildDb() {
-  const courseA = { id: 10, sub_organizationId: 1, version: '1.0', authorName: 'Author A' };
-  const courseB = { id: 20, sub_organizationId: 3, version: '1.0', authorName: 'Author B' };
-  const db = {
-    courses: model([courseA, courseB]),
-    user: model([]), // the course history looks up the signed-in person's name
-    modules: model([
-      { id: 101, courseId: 10, course: courseA, title: 'A1', moduleOrder: 0, level: 'Beginner', customDuration: 30, duration: 30, JSONContent: { a: 1 } },
-      { id: 102, courseId: 10, course: courseA, title: 'A2', moduleOrder: 1, level: 'Beginner', customDuration: null, duration: null, JSONContent: {} },
-      { id: 201, courseId: 20, course: courseB, title: 'B1', moduleOrder: 0, level: 'Beginner', customDuration: 45, duration: 45, JSONContent: { b: 1 } },
-    ]),
-    course_audit_logs: model([]),
-  };
-  db.$transaction = transaction(db);
-  return db;
-}
-
-let db = buildDb();
-globalThis.prisma = new Proxy({}, { get: (_, name) => db[name] });
+const made = () => ({
+  courses: [{ id: 10, sub_organizationId: 1, version: '1.0.0' }, { id: 20, sub_organizationId: 3, version: '1.0.0' }],
+  modules: [
+    { id: 101, courseId: 10, title: 'A1', moduleOrder: 0, level: 'Beginner', customDuration: 30, duration: 30, JSONContent: { a: 1 } },
+    { id: 102, courseId: 10, title: 'A2', moduleOrder: 1, level: 'Beginner', customDuration: null, duration: null, JSONContent: {} },
+    { id: 201, courseId: 20, title: 'B1', moduleOrder: 0, level: 'Beginner', customDuration: 45, duration: 45, JSONContent: { b: 1 } },
+  ],
+});
+let store = createSchemaDb(made());
+useAsSharedClient(() => store);
+register('../helpers/routeLoader.mjs', import.meta.url);
 
 const load = (path) => import(new URL(`../../src/pages/api/${path}`, import.meta.url).href).then((m) => m.default);
 const routes = {
@@ -41,10 +32,10 @@ const routes = {
   list: await load('courses/getModulesWithActivities.js'),
 };
 
-const moduleRow = (id) => db.modules.rows.find((m) => m.id === id);
+const moduleRow = (id) => store.tables.modules.find((m) => m.id === id);
 
 test.beforeEach(() => {
-  db = buildDb();
+  store = createSchemaDb(made());
 });
 
 test('update-module-level (PUT): own module only, ids strict', async () => {
@@ -76,11 +67,11 @@ test('db-create-module (POST): only into an own course', async () => {
   assert.equal(own.statusCode, 200);
   assert.equal(own.body.module.courseId, 10);
 
-  const before = db.modules.rows.length;
+  const before = store.tables.modules.length;
   assert.equal((await callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 20 } } })).statusCode, 404);
   assert.equal((await callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: '10; x' } } })).statusCode, 400);
   assert.equal((await callRoute(routes.create, 'POST', { orgContext: A, body: {} })).statusCode, 400);
-  assert.equal(db.modules.rows.length, before, 'nothing created');
+  assert.equal(store.tables.modules.length, before, 'nothing created');
 });
 
 test('update-module-order (POST): own course, only its modules, all or nothing', async () => {
@@ -119,7 +110,7 @@ test('getModulesWithActivities (GET): own course only', async () => {
 });
 
 test('db-create-module (POST): wrong field types answer 400, nothing created', async () => {
-  const before = db.modules.rows.length;
+  const before = store.tables.modules.length;
   for (const bad of [
     { title: { a: 1 } }, { title: '' }, { summary: 5 }, { JSONContent: 'text' }, { JSONContent: [1] },
     { duration: 'ten' }, { duration: -5 }, { published: 'yes' }, { moduleStatus: ['x'] }, { moduleOrder: 'last' },
@@ -127,7 +118,7 @@ test('db-create-module (POST): wrong field types answer 400, nothing created', a
     const res = await callRoute(routes.create, 'POST', { orgContext: A, body: { module: { title: 'New', courseId: 10, ...bad } } });
     assert.equal(res.statusCode, 400, JSON.stringify(bad));
   }
-  assert.equal(db.modules.rows.length, before, 'nothing created');
+  assert.equal(store.tables.modules.length, before, 'nothing created');
 
   // What the screen sends
   const ok = await callRoute(routes.create, 'POST', { orgContext: A, body: { module: {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/router';
 import {
+  Button,
   Dialog,
   DialogContent,
   InputBase,
@@ -24,7 +25,9 @@ import {
   UserOutlined,
   CloseOutlined
 } from '@ant-design/icons';
+import { PROJECT_STATUS_CONFIG, projectStatusOf } from 'constants/index';
 import axios from 'utils/axios';
+import { refusalText } from 'utils/refusalText';
 
 // Debounce hook
 function useDebounce(value, delay) {
@@ -72,6 +75,8 @@ export default function CommandPalette({ open, onClose }) {
 
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
+  const [problem, setProblem] = useState('');
+  const [tries, setTries] = useState(0);
   const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -89,35 +94,42 @@ export default function CommandPalette({ open, onClose }) {
 
   // Search when debounced query changes
   useEffect(() => {
+    setProblem('');
+    setLoading(false);
     if (!debouncedQuery || debouncedQuery.length < 2) {
       setResults(null);
       return;
     }
 
+    let isLatest = true; // a late answer to an earlier search says nothing about this one
     const search = async () => {
       setLoading(true);
       try {
         const response = await axios.get(`/api/search/global?q=${encodeURIComponent(debouncedQuery)}`);
-        if (response.data.success) {
+        if (isLatest && response.data.success) {
           setResults(response.data.results);
           setSelectedIndex(0);
         }
       } catch (error) {
         console.error('Search error:', error);
+        if (!isLatest) return;
         setResults(null);
+        setProblem(refusalText(error, 'The results couldn\'t be loaded. This is usually temporary. Please try again.'));
       } finally {
-        setLoading(false);
+        if (isLatest) setLoading(false);
       }
     };
 
     search();
-  }, [debouncedQuery]);
+    return () => { isLatest = false; };
+  }, [debouncedQuery, tries]);
 
   // Reset state when dialog opens
   useEffect(() => {
     if (open) {
       setQuery('');
       setResults(null);
+      setProblem('');
       setSelectedIndex(0);
       // Focus input after dialog animation
       setTimeout(() => inputRef.current?.focus(), 100);
@@ -219,19 +231,21 @@ export default function CommandPalette({ open, onClose }) {
                       ? item.email
                       : item.summary?.slice(0, 60) || item.description?.slice(0, 60)
                   }
-                  primaryTypographyProps={{
+                  slotProps={{
+                    primary: {
+                    sx: { fontWeight: 500 },
                     variant: 'body2',
-                    fontWeight: 500,
                     noWrap: true
-                  }}
-                  secondaryTypographyProps={{
+                    },
+
+                    secondary: {
                     variant: 'caption',
                     noWrap: true
-                  }}
-                />
+                    }
+                  }} />
                 {item.projectStatus && (
                   <Chip
-                    label={item.projectStatus}
+                    label={PROJECT_STATUS_CONFIG.find(({ value }) => value === projectStatusOf(item.projectStatus)).label}
                     size="small"
                     sx={{ ml: 1, height: 20, fontSize: '0.65rem' }}
                   />
@@ -261,7 +275,15 @@ export default function CommandPalette({ open, onClose }) {
       onClose={onClose}
       maxWidth="sm"
       fullWidth
-      PaperProps={{
+      slotProps={{
+        backdrop: {
+          sx: {
+            bgcolor: alpha(theme.palette.background.default, 0.8),
+            backdropFilter: 'blur(4px)'
+          }
+        },
+
+        paper: {
         sx: {
           position: 'fixed',
           top: '15%',
@@ -272,14 +294,8 @@ export default function CommandPalette({ open, onClose }) {
           bgcolor: 'background.paper',
           backgroundImage: 'none'
         }
-      }}
-      BackdropProps={{
-        sx: {
-          bgcolor: alpha(theme.palette.background.default, 0.8),
-          backdropFilter: 'blur(4px)'
         }
-      }}
-    >
+      }}>
       {/* Search Input */}
       <Box
         sx={{
@@ -318,7 +334,12 @@ export default function CommandPalette({ open, onClose }) {
             display: { xs: 'none', sm: 'block' }
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              fontFamily: 'monospace'
+            }}>
             ESC
           </Typography>
         </Box>
@@ -329,7 +350,9 @@ export default function CommandPalette({ open, onClose }) {
         {/* Initial state - no query */}
         {!query && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Start typing to search...
             </Typography>
           </Box>
@@ -338,16 +361,31 @@ export default function CommandPalette({ open, onClose }) {
         {/* Query too short */}
         {query && query.length < 2 && !loading && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               Type at least 2 characters to search
             </Typography>
+          </Box>
+        )}
+
+        {problem && !loading && (
+          <Box sx={{ p: 3, textAlign: 'center' }}>
+            <Typography variant="body2" role="alert" gutterBottom sx={{
+              color: "text.secondary"
+            }}>
+              {problem}
+            </Typography>
+            <Button size="small" onClick={() => setTries(tries + 1)}>Try again</Button>
           </Box>
         )}
 
         {/* No results */}
         {noResults && (
           <Box sx={{ p: 3, textAlign: 'center' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{
+              color: "text.secondary"
+            }}>
               No results found for &quot;{debouncedQuery}&quot;
             </Typography>
           </Box>
@@ -377,17 +415,23 @@ export default function CommandPalette({ open, onClose }) {
             alignItems: 'center'
           }}
         >
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{
+            color: "text.secondary"
+          }}>
             {flatResults.length} result{flatResults.length !== 1 ? 's' : ''}
           </Typography>
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               <Box component="span" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5 }}>
                 ↑↓
               </Box>{' '}
               Navigate
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{
+              color: "text.secondary"
+            }}>
               <Box component="span" sx={{ fontFamily: 'monospace', bgcolor: 'action.hover', px: 0.5, borderRadius: 0.5 }}>
                 ↵
               </Box>{' '}

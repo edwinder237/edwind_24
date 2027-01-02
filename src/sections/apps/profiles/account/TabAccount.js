@@ -57,28 +57,44 @@ const TabAccount = () => {
 
   return (
     <Grid container spacing={3}>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <MainCard title="General Settings">
           <Grid container spacing={3}>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="my-account-username">Username</InputLabel>
                 <TextField fullWidth defaultValue="Asoka_Tana_16" id="my-account-username" placeholder="Username" autoFocus />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="my-account-email">Account Email</InputLabel>
                 <TextField fullWidth defaultValue="user@tana.com" id="my-account-email" placeholder="Account Email" />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="my-account-lang">Language</InputLabel>
                 <TextField fullWidth defaultValue="New York" id="my-account-lang" placeholder="Language" />
               </Stack>
             </Grid>
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <Stack spacing={1.25}>
                 <InputLabel htmlFor="my-account-signing">Signing Using</InputLabel>
                 <Select fullWidth id="my-account-signing" value={signing} onChange={handleChange} MenuProps={MenuProps}>
@@ -95,7 +111,11 @@ const TabAccount = () => {
           </Grid>
         </MainCard>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <MainCard title="Advance Settings" content={false}>
           <List sx={{ p: 0 }}>
             <ListItem divider>
@@ -108,8 +128,10 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('sb')}
                 checked={checked.indexOf('sb') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-sb'
+                  }
                 }}
               />
             </ListItem>
@@ -123,8 +145,10 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('ln')}
                 checked={checked.indexOf('ln') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-ln'
+                  }
                 }}
               />
             </ListItem>
@@ -138,34 +162,46 @@ const TabAccount = () => {
                 edge="end"
                 onChange={handleToggle('la')}
                 checked={checked.indexOf('la') !== -1}
-                inputProps={{
+                slotProps={{
+                  input: {
                   'aria-labelledby': 'switch-list-label-la'
+                  }
                 }}
               />
             </ListItem>
           </List>
         </MainCard>
       </Grid>
-      <Grid item xs={12} sm={6}>
+      <Grid
+        size={{
+          xs: 12,
+          sm: 6
+        }}>
         <MainCard title="Recognized Devices" content={false}>
           <List sx={{ p: 0 }}>
             <ListItem divider>
               <ListItemText primary="Cent Desktop" secondary="4351 Deans Lane, Chelmsford" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'success.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active</Typography>
               </Stack>
             </ListItem>
             <ListItem divider>
               <ListItemText primary="Imho Tablet" secondary="4185 Michigan Avenue" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'secondary.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active 5 days ago</Typography>
               </Stack>
             </ListItem>
             <ListItem>
               <ListItemText primary="Albs Mobile" secondary="3462 Fairfax Drive, Montcalm" />
-              <Stack direction="row" alignItems="center" spacing={0.75}>
+              <Stack direction="row" spacing={0.75} sx={{
+                alignItems: "center"
+              }}>
                 <Box sx={{ width: 6, height: 6, bgcolor: 'secondary.main', borderRadius: '50%' }} />
                 <Typography sx={{ display: { xs: 'none', sm: 'block' } }}>Active 1 month ago</Typography>
               </Stack>
@@ -173,7 +209,7 @@ const TabAccount = () => {
           </List>
         </MainCard>
       </Grid>
-      <Grid item xs={12}>
+      <Grid size={12}>
         <MainCard title="Active Sessions" content={false}>
           <List sx={{ p: 0 }}>
             <ListItem divider>
@@ -188,8 +224,14 @@ const TabAccount = () => {
         </MainCard>
       </Grid>
 
-      <Grid item xs={12}>
-        <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={2}>
+      <Grid size={12}>
+        <Stack
+          direction="row"
+          spacing={2}
+          sx={{
+            justifyContent: "flex-end",
+            alignItems: "center"
+          }}>
           <Button variant="outlined" color="secondary">
             Cancel
           </Button>

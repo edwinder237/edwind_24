@@ -35,7 +35,11 @@ const SequentialGroupForm = React.memo(({
   return (
     <Stack spacing={2}>
       <Grid container spacing={2}>
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Stack spacing={1.25}>
             <InputLabel htmlFor="sequential-prefix">Prefix</InputLabel>
             <TextField
@@ -48,7 +52,11 @@ const SequentialGroupForm = React.memo(({
             />
           </Stack>
         </Grid>
-        <Grid item xs={12} sm={6}>
+        <Grid
+          size={{
+            xs: 12,
+            sm: 6
+          }}>
           <Stack spacing={1.25}>
             <InputLabel htmlFor="sequential-count">Number of Groups</InputLabel>
             <TextField
@@ -56,11 +64,12 @@ const SequentialGroupForm = React.memo(({
               id="sequential-count"
               type="number"
               placeholder="3"
-              inputProps={{ min: 1, max: 50 }}
               {...getFieldProps('sequentialCount')}
               error={Boolean(touched.sequentialCount && errors.sequentialCount)}
               helperText={touched.sequentialCount && errors.sequentialCount}
-            />
+              slotProps={{
+                htmlInput: { min: 1, max: 50 }
+              }} />
           </Stack>
         </Grid>
       </Grid>
@@ -71,7 +80,12 @@ const SequentialGroupForm = React.memo(({
           <Typography variant="subtitle2" gutterBottom>
             Preview (will create {values.sequentialCount} groups):
           </Typography>
-          <Box display="flex" flexWrap="wrap" gap={1}>
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 1
+            }}>
             {previewGroupNames.map((groupName, i) => (
               <Chip
                 key={i}

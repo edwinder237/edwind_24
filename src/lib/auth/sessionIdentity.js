@@ -19,11 +19,26 @@
  * import it directly.
  */
 
+import { hasSessionSecret } from './sessionKeys.js';
 import { createSessionToken, createUseToken, verifyOverSessionToken, verifySessionToken, verifyUseToken, KEPT_AFTER_SECONDS, SESSION_MAX_AGE_SECONDS } from './sessionToken.js';
 
 export const SESSION_COOKIE_NAME = 'edbahn_session';
 /** When the sign-in was last used. A cookie of its own: an answer that comes late, after signing out, can't bring the sign-in back */
 export const USE_COOKIE_NAME = 'edbahn_last_use';
+
+const HOST_ONLY = '__Host-';
+const SIGN_IN_NAMES = [SESSION_COOKIE_NAME, USE_COOKIE_NAME];
+const ALL_SIGN_IN_NAMES = new Set(SIGN_IN_NAMES.flatMap((name) => [name, HOST_ONLY + name]));
+
+/**
+ * The name of one of these two now. In production it starts with "__Host-": browsers take such a cookie only from
+ * this very address and over HTTPS. It changes together with the keys (sessionKeys.js), which asks everybody to sign
+ * in again anyway.
+ */
+export const nameNow = (name, env = process.env) => (env.NODE_ENV === 'production' && hasSessionSecret(env) ? HOST_ONLY + name : name);
+
+/** The organization somebody has chosen (session/organizationSession.js) */
+export const ORGANIZATION_COOKIE_NAME = 'edwind_current_org';
 
 /** Older identity cookie names. Route code still reads them; their values are always set here, from the verified session. */
 export const LEGACY_IDENTITY_COOKIES = Object.freeze(['workos_user_id', 'workos_access_token', 'workos_session_id']);
@@ -36,7 +51,8 @@ const LEGACY_NAMES = new Set(LEGACY_IDENTITY_COOKIES);
 const IDENTITY_ATTACHED = Symbol('identityAttached');
 
 /**
- * Splits a Cookie header into its name/value pairs, values left exactly as sent.
+ * Splits a Cookie header into its name/value pairs, values left exactly as sent. `sentName`: without the spaces and
+ * tabs that the header allows around it, and nothing else taken off. `name` is how other readers could take it.
  */
 function readCookiePairs(header) {
   const text = Array.isArray(header) ? header.join('; ') : header;
@@ -54,7 +70,7 @@ function readCookiePairs(header) {
     if (!name) {
       continue;
     }
-    pairs.push({ name, value: part.slice(separator + 1).trim() });
+    pairs.push({ name, sentName: part.slice(0, separator).replace(/^[ \t]+|[ \t]+$/g, ''), value: part.slice(separator + 1).trim() });
   }
   return pairs;
 }
@@ -105,7 +121,7 @@ function cookieAttributes(maxAgeSeconds, env) {
 export function buildSessionCookie(identity, options = {}) {
   const env = options.env || process.env;
   const token = createSessionToken(identity, options);
-  return `${SESSION_COOKIE_NAME}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS + KEPT_AFTER_SECONDS, env)}`;
+  return `${nameNow(SESSION_COOKIE_NAME, env)}=${token}${cookieAttributes(SESSION_MAX_AGE_SECONDS + KEPT_AFTER_SECONDS, env)}`;
 }
 
 /**
@@ -117,7 +133,7 @@ export function buildSessionCookie(identity, options = {}) {
  */
 export function buildUseCookie(session, options = {}) {
   const { now = Date.now(), env = process.env } = options;
-  return `${USE_COOKIE_NAME}=${createUseToken(session, options)}${cookieAttributes(session.expiresAt - Math.floor(now / 1000), env)}`;
+  return `${nameNow(USE_COOKIE_NAME, env)}=${createUseToken(session, options)}${cookieAttributes(session.expiresAt - Math.floor(now / 1000), env)}`;
 }
 
 /**
@@ -131,6 +147,13 @@ export function buildClearLegacyCookies(options = {}) {
   return LEGACY_IDENTITY_COOKIES.map((name) => `${name}=${cookieAttributes(0, env)}`);
 }
 
+/** Set-Cookie values that remove the two cookies of a sign-in under the names that they don't have now */
+function buildClearOtherNames(env) {
+  if (env.NODE_ENV !== 'production') return []; // there was never another one
+  const now = SIGN_IN_NAMES.map((name) => nameNow(name, env));
+  return [...ALL_SIGN_IN_NAMES].filter((name) => !now.includes(name)).map((name) => `${name}=${cookieAttributes(0, env)}`);
+}
+
 /**
  * Set-Cookie values that sign a user out: the session cookie, the one about its use and the older identity cookies.
  *
@@ -139,8 +162,18 @@ export function buildClearLegacyCookies(options = {}) {
  */
 export function buildClearSessionCookies(options = {}) {
   const env = options.env || process.env;
-  return [`${SESSION_COOKIE_NAME}=${cookieAttributes(0, env)}`, `${USE_COOKIE_NAME}=${cookieAttributes(0, env)}`, ...buildClearLegacyCookies(options)];
+  return [...SIGN_IN_NAMES.map((name) => `${nameNow(name, env)}=${cookieAttributes(0, env)}`), ...buildClearOtherNames(env), ...buildClearLegacyCookies(options)];
 }
+
+/** Set-Cookie value that forgets the chosen organization */
+export const buildClearOrganizationCookie = (options = {}) => `${ORGANIZATION_COOKIE_NAME}=${cookieAttributes(0, options.env || process.env)}`;
+
+/**
+ * Set-Cookie values for somebody who signs out themselves: the organization they had chosen goes as well. A sign-in
+ * that ends in another way, such as by its time, keeps it on purpose: signing in again beside an open page goes on in
+ * the organization that the page shows. It opens nothing by itself, it counts only for somebody who is in there.
+ */
+export const buildSignOutCookies = (options = {}) => [...buildClearSessionCookies(options), buildClearOrganizationCookie(options)];
 
 /**
  * Adds Set-Cookie values to a response without dropping the ones already on it.
@@ -171,11 +204,14 @@ export function attachVerifiedIdentity(req, res, options = {}) {
     return req.auth;
   }
 
+  const env = options.env || process.env;
+  const [sessionName, useName] = SIGN_IN_NAMES.map((name) => nameNow(name, env));
   const pairs = readCookiePairs(req.headers ? req.headers.cookie : undefined);
 
   let identity = null;
   let overSession = null;
   let sawLegacyCookie = false;
+  let sawOtherName = false;
   const kept = [];
 
   for (const pair of pairs) {
@@ -185,7 +221,13 @@ export function attachVerifiedIdentity(req, res, options = {}) {
       continue;
     }
 
-    if (pair.name === SESSION_COOKIE_NAME && !identity) {
+    if (ALL_SIGN_IN_NAMES.has(pair.name) && ![sessionName, useName].includes(pair.sentName)) {
+      // One from before, or one that only looks like ours: it isn't read and doesn't go on to the route
+      sawOtherName ||= ![sessionName, useName].includes(pair.name);
+      continue;
+    }
+
+    if (pair.name === sessionName && !identity) {
       try {
         identity = verifySessionToken(unquote(pair.value), options);
         overSession = identity ? null : verifyOverSessionToken(unquote(pair.value), options);
@@ -198,7 +240,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
   }
 
   // Without that cookie: used when it was issued. Null for a sign-in from before there was one
-  const use = identity && kept.find(({ name }) => name === USE_COOKIE_NAME);
+  const use = identity && kept.find(({ name }) => name === useName);
   const lastUsedAt = identity && ((use && verifyUseToken(unquote(use.value), identity, options)) ?? (identity.followsUse ? identity.issuedAt : null));
 
   if (identity) {
@@ -238,6 +280,9 @@ export function attachVerifiedIdentity(req, res, options = {}) {
   if (sawLegacyCookie) {
     appendSetCookie(res, buildClearLegacyCookies(options));
   }
+  if (sawOtherName) {
+    appendSetCookie(res, buildClearOtherNames(env));
+  }
 
   return req.auth;
 }
@@ -250,7 +295,7 @@ export function attachVerifiedIdentity(req, res, options = {}) {
  * @param {boolean} [hasEndedAtService]
  */
 export function forgetIdentity(req, hasEndedAtService = false) {
-  const isTheirs = ({ name }) => name === SESSION_COOKIE_NAME || name === LEGACY_USER_ID_COOKIE || (hasEndedAtService && name === LEGACY_SESSION_ID_COOKIE);
+  const isTheirs = ({ name }) => name === nameNow(SESSION_COOKIE_NAME) || name === LEGACY_USER_ID_COOKIE || (hasEndedAtService && name === LEGACY_SESSION_ID_COOKIE);
   const kept = readCookiePairs(req.headers.cookie).filter((pair) => !isTheirs(pair));
   req.headers.cookie = kept.map(({ name, value }) => `${name}=${value}`).join('; ');
   req.cookies = toCookieObject(kept);

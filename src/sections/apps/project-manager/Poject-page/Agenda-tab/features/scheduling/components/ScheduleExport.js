@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { buildPrintDocument, buildPreviewDocument, PREVIEW_FRAME_SANDBOX } from '../../../../../../../../utils/printDocument';
 import { knownEmail } from '../../../../../../../../utils/placeholderEmail';
 import { invitesSentNotice, scheduleSentNotice } from '../../../../../../../../utils/scheduleSendResult';
@@ -48,10 +48,13 @@ import {
 import { format, parseISO } from 'date-fns';
 import { dayKeyOf, readDay } from 'utils/days';
 import useAgendaClock from 'hooks/useAgendaClock';
+import { answerOf, refusalText } from 'utils/refusalText';
 import { useSelector } from 'store';
 import useUser from 'hooks/useUser';
 import useProjectId from 'hooks/useProjectId';
 import TimezoneSelect from 'components/TimezoneSelect';
+
+const focusNotRead = (what) => `The focus of the days couldn't be loaded, so ${what}. Please try again.`;
 
 const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "Project Schedule" }) => {
   // Get current user for pre-filling email
@@ -68,8 +71,6 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   const clock = useAgendaClock();
   const projectTimezone = useSelector(state => state.projectSettings?.settings?.timezone);
   const [viewMode, setViewMode] = useState('preview');
-  const [dailyFocusData, setDailyFocusData] = useState({});
-  const focusCache = useRef(new Map());
   
   // Calendar invite states
   const [showGroupSelection, setShowGroupSelection] = useState(false);
@@ -112,6 +113,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
   // The page shown in the preview frame, built once for each loaded preview
   const previewDocument = useMemo(() => buildPreviewDocument(previewHtml), [previewHtml]);
   const [loadingPreview, setLoadingPreview] = useState(false);
+  const [previewProblem, setPreviewProblem] = useState('');
 
   // Preview customization options
   const [showLogo, setShowLogo] = useState(true);
@@ -135,14 +137,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
   // PDF download state
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [isWindowBlocked, setIsWindowBlocked] = useState(false);
 
-
-  // Fetch daily focus data
-  useEffect(() => {
-    if (projectId && projectEvents.length > 0) {
-      fetchAllDailyFocus();
-    }
-  }, [projectId, projectEvents]);
 
   // Load preview on initial mount when in preview mode
   useEffect(() => {
@@ -151,26 +147,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   }, [viewMode, projectId, projectEvents.length]);
 
-  const fetchAllDailyFocus = async () => {
-    if (!projectId) return;
-
+  /** Day → its focus, asked for each time it goes into something. Null when it couldn't be read: nothing is made or sent then */
+  const readFocusOfDays = async () => {
     try {
-      const response = await fetch(`/api/projects/daily-focus?projectId=${projectId}`);
-      if (response.ok) {
-        const data = await response.json();
-        const focusData = {};
-        if (Array.isArray(data)) {
-          data.forEach(entry => {
-            const dateKey = dayKeyOf(readDay(entry.date));
-            if (entry.focus) {
-              focusData[dateKey] = entry.focus;
-            }
-          });
-        }
-        setDailyFocusData(focusData);
-      }
+      const days = await answerOf(await fetch(`/api/projects/daily-focus?projectId=${projectId}`));
+      return Object.fromEntries(days.filter(({ focus }) => focus).map(({ date, focus }) => [dayKeyOf(readDay(date)), focus]));
     } catch (error) {
-      console.error('Error fetching daily focus:', error);
+      console.error('Error fetching the focus of the days:', error);
+      return null;
     }
   };
 
@@ -197,10 +181,6 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
   // Calendar invite functions
   const handleOpenGroupSelection = () => {
     setSelectedGroups([]);
@@ -225,11 +205,9 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     );
   };
 
-  // Preview functions
+  // Makes the schedule as it is set up, shows it, and gives back its page. Nothing when it couldn't be made
   const handleOpenPreview = async (customShowLogo, customShowFocus, customTimezone, customLanguage, customShowTimezone) => {
-    if (!projectId) {
-      return;
-    }
+    if (!projectId) return null;
 
     // Use passed values or current state
     const logoVisible = customShowLogo !== undefined ? customShowLogo : showLogo;
@@ -240,6 +218,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
 
     setLoadingPreview(true);
     try {
+      const dailyFocusData = focusVisible ? await readFocusOfDays() : {};
+      if (!dailyFocusData) {
+        setPreviewHtml('');
+        setPreviewProblem(focusNotRead('the schedule was not made'));
+        return null;
+      }
+
       const response = await fetch('/api/projects/trainer-schedule', {
         method: 'POST',
         headers: {
@@ -260,65 +245,29 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         }),
       });
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        setPreviewHtml(result.html);
-      } else {
-        console.error('Failed to generate preview:', result.message);
-      }
+      const result = await answerOf(response);
+      setPreviewHtml(result.html);
+      setPreviewProblem('');
+      return result.html;
     } catch (error) {
       console.error('Error generating preview:', error);
+      setPreviewHtml(''); // the one before isn't what was asked for now
+      setPreviewProblem(refusalText(error, 'The schedule could not be made. Please try again.'));
+      return null;
     } finally {
       setLoadingPreview(false);
     }
   };
 
-  // PDF download function - uses browser print dialog
+  // "Download PDF" and "Print": the whole schedule in a window of its own, with the browser's print dialog
   const handleDownloadPdf = async () => {
-    let htmlContent = previewHtml;
-
-    // Generate preview first if not available
-    if (!htmlContent) {
-      setDownloadingPdf(true);
-      try {
-        const response = await fetch('/api/projects/trainer-schedule', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            action: 'preview',
-            projectId,
-            projectTitle,
-            events: projectEvents,
-            dailyFocusData,
-            includeEventSummaries: true,
-            showLogo,
-            showFocusOfDay,
-            showTimezone,
-            timezone: selectedTimezone,
-            language: selectedLanguage
-          }),
-        });
-
-        const result = await response.json();
-        if (response.ok && result.success) {
-          htmlContent = result.html;
-          setPreviewHtml(result.html);
-        } else {
-          console.error('Failed to generate preview for PDF');
-          setDownloadingPdf(false);
-          return;
-        }
-      } catch (error) {
-        console.error('Error generating preview:', error);
-        setDownloadingPdf(false);
-        return;
-      }
-    }
-
     setDownloadingPdf(true);
+    setIsWindowBlocked(false);
+    const htmlContent = previewHtml || (await handleOpenPreview());
+    if (!htmlContent) {
+      setDownloadingPdf(false);
+      return;
+    }
 
     // Open HTML in a new window with fixed width to match email template
     const printWindow = window.open('', '_blank', 'width=950,height=800');
@@ -376,27 +325,26 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       // The page may show text, images and styles in the print window, and run nothing
       const htmlWithPrintStyles = buildPrintDocument(htmlContent, printStyles);
 
+      // Once: when its pictures and fonts are there, or after four seconds without them (its pictures come from another host)
+      let isAsked = false;
+      const askToPrint = () => {
+        if (isAsked) return;
+        isAsked = true;
+        if (!printWindow.closed) printWindow.print();
+        setDownloadingPdf(false);
+      };
+
       printWindow.document.write(htmlWithPrintStyles);
+      // Before close(): a page that waits for nothing has loaded by the time that is done
+      printWindow.onload = () => { setTimeout(askToPrint, 800); };
+      setTimeout(askToPrint, 4000);
       printWindow.document.close();
 
       // Set document title for the PDF filename
       const sanitizedTitle = projectTitle.replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '-');
       printWindow.document.title = `${sanitizedTitle}-Schedule`;
-
-      // Wait for images to load then trigger print
-      printWindow.onload = () => {
-        setTimeout(() => {
-          printWindow.print();
-          setDownloadingPdf(false);
-        }, 800);
-      };
-
-      // Fallback in case onload doesn't fire
-      setTimeout(() => {
-        setDownloadingPdf(false);
-      }, 4000);
     } else {
-      console.error('Could not open print window. Please allow popups.');
+      setIsWindowBlocked(true);
       setDownloadingPdf(false);
     }
   };
@@ -536,6 +484,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     const bccEmailList = parseEmails(bccEmails);
 
     try {
+      const dailyFocusData = showFocusOfDay ? await readFocusOfDays() : {};
+      if (!dailyFocusData) {
+        setTrainerEmailResult({ type: 'error', message: focusNotRead('the schedule was not sent') });
+        return;
+      }
+
       const response = await fetch('/api/projects/trainer-schedule', {
         method: 'POST',
         headers: {
@@ -576,7 +530,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       } else {
         setTrainerEmailResult({
           type: 'error',
-          message: `Failed to send: ${result.message || 'Unknown error'}`
+          message: refusalText({ status: response.status, data: result }, 'Failed to send schedule. Please try again.')
         });
       }
     } catch (error) {
@@ -611,6 +565,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     setInviteResult(null);
 
     try {
+      const dailyFocusData = await readFocusOfDays(); // always in an invitation
+      if (!dailyFocusData) {
+        setInviteResult({ type: 'error', message: focusNotRead('no invitation was sent') });
+        return;
+      }
+
       // Filter events based on the onlyAssignedEvents option
       // Check both eg.groupId and eg.groups?.id to handle different data structures
       const eventsToSend = onlyAssignedEvents && selectedGroups.length > 0
@@ -665,7 +625,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
       } else {
         setInviteResult({
           type: 'error',
-          message: `Failed to send calendar invites: ${result.message || 'Unknown error'}`
+          message: refusalText({ status: response.status, data: result }, 'Failed to send calendar invites. Please try again.')
         });
       }
     } catch (error) {
@@ -841,7 +801,12 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
       <Box sx={{ p: 2, borderBottom: 1, borderColor: 'divider' }}>
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack
+          direction="row"
+          sx={{
+            justifyContent: "space-between",
+            alignItems: "center"
+          }}>
           <Typography variant="h5" sx={{ fontWeight: 'bold', flex: 1 }}>
             {projectTitle}
           </Typography>
@@ -902,7 +867,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showLogo}
                     onChange={(e) => {
                       setShowLogo(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(e.target.checked, showFocusOfDay, selectedTimezone, selectedLanguage, showTimezone);
                       }
                     }}
@@ -917,7 +882,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showFocusOfDay}
                     onChange={(e) => {
                       setShowFocusOfDay(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(showLogo, e.target.checked, selectedTimezone, selectedLanguage, showTimezone);
                       }
                     }}
@@ -932,7 +897,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                     checked={showTimezone}
                     onChange={(e) => {
                       setShowTimezone(e.target.checked);
-                      if (previewHtml) {
+                      if (previewHtml || previewProblem) {
                         handleOpenPreview(showLogo, showFocusOfDay, selectedTimezone, selectedLanguage, e.target.checked);
                       }
                     }}
@@ -947,7 +912,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   value={selectedTimezone}
                   onChange={(newValue) => {
                     setSelectedTimezone(newValue);
-                    if (previewHtml) {
+                    if (previewHtml || previewProblem) {
                       handleOpenPreview(showLogo, showFocusOfDay, newValue, selectedLanguage, showTimezone);
                     }
                   }}
@@ -964,7 +929,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   label="Language"
                   onChange={(e) => {
                     setSelectedLanguage(e.target.value);
-                    if (previewHtml) {
+                    if (previewHtml || previewProblem) {
                       handleOpenPreview(showLogo, showFocusOfDay, selectedTimezone, e.target.value, showTimezone);
                     }
                   }}
@@ -1001,7 +966,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   size="small"
                   startIcon={downloadingPdf ? <CircularProgress size={16} /> : <PictureAsPdf />}
                   onClick={handleDownloadPdf}
-                  disabled={downloadingPdf}
+                  disabled={downloadingPdf || loadingPreview}
                 >
                   {downloadingPdf ? 'Generating...' : 'Download PDF'}
                 </Button>
@@ -1009,8 +974,8 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   variant="outlined"
                   size="small"
                   startIcon={<Print />}
-                  onClick={handlePrint}
-                  disabled={!previewHtml}
+                  onClick={handleDownloadPdf}
+                  disabled={!previewHtml || loadingPreview || downloadingPdf}
                 >
                   Print
                 </Button>
@@ -1054,7 +1019,9 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Stack spacing={2}>
                     {/* Default recipient info with switch */}
                     <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{
+                        color: "text.secondary"
+                      }}>
                         Send to: <strong>{user?.email}</strong>
                       </Typography>
                       <FormControlLabel
@@ -1147,7 +1114,26 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               </Collapse>
             </Box>
 
+            {isWindowBlocked && (
+              <Alert
+                severity="warning"
+                sx={{ mb: 2 }}
+                action={<Button color="inherit" size="small" onClick={handleDownloadPdf}>Try again</Button>}
+              >
+                Your browser blocked the window with the schedule. Allow pop-up windows for this page, then try again.
+              </Alert>
+            )}
+
             {/* Preview Content */}
+            {previewProblem && !loadingPreview && (
+              <Alert
+                severity="error"
+                sx={{ mb: 2 }}
+                action={<Button color="inherit" size="small" onClick={() => handleOpenPreview()}>Try again</Button>}
+              >
+                {previewProblem}
+              </Alert>
+            )}
             {loadingPreview ? (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, minHeight: 400 }}>
                 <CircularProgress />
@@ -1169,7 +1155,7 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               </Box>
             ) : (
               <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', flex: 1, minHeight: 400, color: 'text.secondary' }}>
-                <Typography>Loading schedule...</Typography>
+                {!previewProblem && <Typography>Loading schedule...</Typography>}
               </Box>
             )}
           </Box>
@@ -1182,12 +1168,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
         onClose={handleCloseGroupSelection}
         maxWidth="md"
         fullWidth
-        PaperProps={{
+        slotProps={{
+          paper: {
           sx: {
             backgroundColor: theme => theme.palette.background.paper,
             backgroundImage: 'none',
             maxWidth: '500px',
             width: '100%'
+          }
           }
         }}
       >
@@ -1195,14 +1183,23 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
           borderBottom: theme => `1px solid ${theme.palette.divider}`,
           pb: 2
         }}>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{
+            alignItems: "center"
+          }}>
             <Email color="primary" />
-            <Typography variant="h5" fontWeight={500}>Send Calendar Invites</Typography>
+            <Typography variant="h5" sx={{
+              fontWeight: 500
+            }}>Send Calendar Invites</Typography>
           </Stack>
         </DialogTitle>
 
         <DialogContent sx={{ pt: 3, px: 3 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography
+            variant="body2"
+            sx={{
+              color: "text.secondary",
+              mb: 2
+            }}>
             Choose which groups should receive individual calendar invites.
           </Typography>
 
@@ -1254,13 +1251,25 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Typography variant="body2">
                     Send to all project instructors
                     {projectInstructors.length > 0 && (
-                      <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 0.5 }}>
+                      <Typography
+                        component="span"
+                        variant="caption"
+                        sx={{
+                          color: "text.secondary",
+                          ml: 0.5
+                        }}>
                         ({projectInstructors.length} instructor{projectInstructors.length !== 1 ? 's' : ''})
                       </Typography>
                     )}
                   </Typography>
                   {projectInstructors.length > 0 && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                    <Typography
+                      variant="caption"
+                      sx={{
+                        color: "text.secondary",
+                        display: 'block',
+                        mt: 0.25
+                      }}>
                       {projectInstructors
                         .map(pi => knownEmail(pi.instructor?.email || pi.email))
                         .filter(Boolean)
@@ -1291,7 +1300,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
             />
           )}
 
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2, fontStyle: 'italic' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: "text.secondary",
+              display: 'block',
+              mb: 2,
+              fontStyle: 'italic'
+            }}>
             {onlyAssignedEvents
               ? "Only events specifically assigned to the selected groups will be included in the invites."
               : "All scheduled events will be included in the invites for all selected groups."
@@ -1323,18 +1339,21 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                   <Stack
                     key={group.id}
                     direction="row"
-                    alignItems="center"
                     spacing={2}
                     sx={{
+                      alignItems: "center",
                       p: 1.5,
                       borderRadius: 1,
                       border: theme => `1px solid ${theme.palette.divider}`,
+
                       backgroundColor: theme => selectedGroups.includes(group.id)
                         ? theme.palette.action.selected
                         : theme.palette.background.paper,
+
                       '&:hover': {
                         backgroundColor: theme => theme.palette.action.hover
                       },
+
                       transition: 'all 0.2s ease'
                     }}
                   >
@@ -1354,10 +1373,14 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
                       }}
                     />
                     <Box sx={{ flex: 1 }}>
-                      <Typography variant="body2" fontWeight={500}>
+                      <Typography variant="body2" sx={{
+                        fontWeight: 500
+                      }}>
                         {group.groupName}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{
+                        color: "text.secondary"
+                      }}>
                         {group.participants?.length || 0} participant{(group.participants?.length || 0) !== 1 ? 's' : ''}
                       </Typography>
                     </Box>
@@ -1376,7 +1399,13 @@ const ScheduleExport = ({ projectEvents = [], projectTitle: propProjectTitle = "
               })}
             </Box>
           ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+            <Typography
+              variant="body2"
+              sx={{
+                color: "text.secondary",
+                textAlign: 'center',
+                py: 2
+              }}>
               No groups found for this project.
             </Typography>
           )}

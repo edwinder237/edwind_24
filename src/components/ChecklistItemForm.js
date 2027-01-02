@@ -154,7 +154,7 @@ const ChecklistItemForm = ({
       >
         <Box sx={{ p: 3 }}>
           <Grid container spacing={3}>
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Title"
@@ -166,7 +166,7 @@ const ChecklistItemForm = ({
               />
             </Grid>
             
-            <Grid item xs={12}>
+            <Grid size={12}>
               <TextField
                 fullWidth
                 label="Description"
@@ -177,7 +177,11 @@ const ChecklistItemForm = ({
               />
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Category</InputLabel>
                 <Select
@@ -194,7 +198,11 @@ const ChecklistItemForm = ({
               </FormControl>
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Priority</InputLabel>
                 <Select
@@ -211,7 +219,11 @@ const ChecklistItemForm = ({
               </FormControl>
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <FormControl fullWidth>
                 <InputLabel>Module (Optional)</InputLabel>
                 <Select
@@ -231,7 +243,11 @@ const ChecklistItemForm = ({
               </FormControl>
             </Grid>
             
-            <Grid item xs={12} sm={6}>
+            <Grid
+              size={{
+                xs: 12,
+                sm: 6
+              }}>
               <TextField
                 fullWidth
                 label="Order (Optional)"
@@ -242,7 +258,7 @@ const ChecklistItemForm = ({
               />
             </Grid>
 
-            <Grid item xs={12}>
+            <Grid size={12}>
               <Box sx={{ mt: 1 }}>
                 <FormControlLabel
                   control={
@@ -257,7 +273,12 @@ const ChecklistItemForm = ({
                       <Typography variant="body1" component="span">
                         Participant Only
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" display="block">
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          color: "text.secondary",
+                          display: "block"
+                        }}>
                         Only participants can see this checklist item
                       </Typography>
                     </Box>
@@ -266,8 +287,14 @@ const ChecklistItemForm = ({
               </Box>
             </Grid>
 
-            <Grid item xs={12}>
-              <Stack direction="row" spacing={2} justifyContent="flex-end" sx={{ mt: 2 }}>
+            <Grid size={12}>
+              <Stack
+                direction="row"
+                spacing={2}
+                sx={{
+                  justifyContent: "flex-end",
+                  mt: 2
+                }}>
                 <Button 
                   onClick={onClose}
                   variant="outlined"

@@ -8,6 +8,7 @@ import {
   Switch,
   FormControlLabel,
   Button,
+  Link,
   Divider,
   Accordion,
   AccordionSummary,
@@ -20,6 +21,8 @@ import {
 } from '@mui/material';
 import { ExpandMore, Cookie, Analytics, Campaign, Settings } from '@mui/icons-material';
 import { useCookieConsent } from 'contexts/CookieConsentContext';
+import LegalLink from 'components/LegalLink';
+import { SUPPORT_EMAIL } from 'lib/constants';
 import Layout from 'layout';
 
 const CookiePreferencesPage = () => {
@@ -60,7 +63,9 @@ const CookiePreferencesPage = () => {
           <Typography variant="h3" component="h1" gutterBottom>
             Cookie Preferences
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{
+            color: "text.secondary"
+          }}>
             We use cookies to enhance your experience on our platform. You can choose which 
             categories of cookies to allow. Please note that disabling some cookies may affect 
             website functionality.
@@ -168,7 +173,9 @@ const CookiePreferencesPage = () => {
                 )}
 
                 <Box sx={{ mt: 2, p: 2, bgcolor: 'background.paper', borderRadius: 1 }}>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{
+                    color: "text.secondary"
+                  }}>
                     <strong>Current Status:</strong>{' '}
                     {consent?.[category] ? (
                       <span style={{ color: 'green' }}>Enabled</span>
@@ -199,28 +206,21 @@ const CookiePreferencesPage = () => {
           
           <Typography variant="body1" sx={{ mb: 2 }}>
             <strong>Contact:</strong> If you have questions about our cookie policy or data 
-            practices, please contact us through our{' '}
-            <Button 
-              variant="text" 
-              href="#contact" 
-              sx={{ p: 0, textTransform: 'none', verticalAlign: 'baseline' }}
-            >
-              contact page
-            </Button>.
+            practices, please contact us at{' '}
+            <Link href={`mailto:${SUPPORT_EMAIL}`} underline="hover">
+              {SUPPORT_EMAIL}
+            </Link>.
           </Typography>
 
           <Divider sx={{ my: 2 }} />
 
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{
+            color: "text.secondary"
+          }}>
             For more detailed information about our data practices, please review our{' '}
-            <Button 
-              variant="text" 
-              href="/privacy-policy" 
-              target="_blank"
-              sx={{ p: 0, textTransform: 'none', verticalAlign: 'baseline' }}
-            >
+            <LegalLink type="privacy" underline="hover">
               Privacy Policy
-            </Button>.
+            </LegalLink>.
           </Typography>
         </Paper>
       </Container>
