@@ -77,6 +77,35 @@ test('the shared table hides the columns it is told to, and then rests', async (
   }
 });
 
+test('the shared table rests when its rows are read again while it is still at work', async (t) => {
+  const { default: AppTable } = await load('components/AppTable.js');
+  const COLUMNS = ['name', 'city', 'phone'].map((accessor) => ({ Header: accessor, accessor }));
+  const table = () => shown('HidingSelect')[0];
+  const rowsShown = () => shown('TableRow').length;
+
+  // The lists of the app live in its store, and what the store says goes first: before what the table still has to do
+  let rows = [{ name: 'A', city: 'B', phone: 'C' }];
+  let tell;
+  const listen = (callback) => { tell = callback; return () => {}; };
+  let draws = 0;
+  const Page = () => {
+    draws += 1;
+    const data = React.useSyncExternalStore(listen, () => rows);
+    return React.createElement(AppTable, { columns: COLUMNS, data, showColumnToggle: true, initialHiddenColumns: ['phone'], initialSortBy: { id: 'name', desc: false } });
+  };
+  await drawScreen(t, React.createElement(Page));
+  const before = [draws, rowsShown()];
+
+  await act(async () => {
+    table().setHiddenColumns(['phone', 'city']);
+    rows = [{ name: 'D', city: 'E', phone: 'F' }, { name: 'A', city: 'B', phone: 'C' }];
+    tell();
+  });
+  assert.equal(draws, before[0] + 1, 'the new rows are one draw of the page');
+  assert.equal(rowsShown(), before[1] + 1, 'the second row is there');
+  assert.deepEqual(table().allColumns.filter(({ isVisible }) => isVisible).map(({ id }) => id), ['name'], 'and what the table still had to do is done');
+});
+
 test('the list of projects rests behind the window for a new one', async (t) => {
   const { default: axios } = await load('utils/axios.js');
   axios.defaults.adapter = async (config) => ({ data: config.url.endsWith('/fetchProjects') ? { projects: [] } : [], status: 200, headers: {}, config });

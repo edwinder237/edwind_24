@@ -93,6 +93,15 @@ function AppTable({
 
   const filterTypes = useMemo(() => renderFilterTypes, []);
   const defaultSortBy = initialSortBy || { id: columns[0]?.accessor || "id", desc: false };
+  // The state to start from, and to return to when the rows change. It stays the same object, its lists too: a new
+  // list in every draw would count as a change, which returns to the start again, and so on without end
+  const [initialState] = useState(() => ({
+    pageIndex: 0,
+    pageSize: initialPageSize,
+    hiddenColumns: initialHiddenColumns,
+    filters: [],
+    sortBy: [defaultSortBy],
+  }));
 
   const {
     getTableProps,
@@ -116,12 +125,7 @@ function AppTable({
       columns,
       data,
       filterTypes,
-      initialState: {
-        pageIndex: 0,
-        pageSize: initialPageSize,
-        hiddenColumns: initialHiddenColumns,
-        sortBy: [defaultSortBy],
-      },
+      initialState,
       ...tableProps,
     },
     useGlobalFilter,
